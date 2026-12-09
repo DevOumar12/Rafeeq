@@ -424,25 +424,94 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
         return;
       }
 
-      // Check active Supabase session if configured
+      // Check active Supabase session if configured (including Google OAuth redirect)
       if (supabase) {
         const { data } = await supabase.auth.getSession();
         if (data.session?.user) {
           const authUser = data.session.user;
+          const fallbackName =
+            (authUser.user_metadata?.full_name as string) ||
+            (authUser.user_metadata?.name as string) ||
+            authUser.email?.split('@')[0] ||
+            'مستخدم رفيق';
+
+          // Ensure row exists in public.users and check existing couple_id
+          let coupleId: string | null = null;
+          let fullName = fallbackName;
+
+          const { data: existingUser } = await supabase
+            .from('users')
+            .select('id, full_name, email, couple_id')
+            .eq('id', authUser.id)
+            .maybeSingle();
+
+          if (existingUser) {
+            fullName = existingUser.full_name || fallbackName;
+            coupleId = existingUser.couple_id ?? null;
+          } else {
+            await supabase.from('users').insert({
+              id: authUser.id,
+              full_name: fallbackName,
+              email: authUser.email ?? '',
+            });
+          }
+
           const profile: UserProfile = {
             id: authUser.id,
-            fullName:
-              (authUser.user_metadata?.full_name as string) ||
-              authUser.email?.split('@')[0] ||
-              'مستخدم رفيق',
+            fullName,
             email: authUser.email ?? '',
-            coupleId: null,
+            coupleId,
           };
+
+          let coupleInfo: CoupleInfo | null = null;
+          let partnerProfile: UserProfile | null = null;
+
+          if (coupleId) {
+            const { data: cRow } = await supabase
+              .from('couples')
+              .select('id, invite_code, partner_1_id, partner_2_id, invite_expires_at, created_at')
+              .eq('id', coupleId)
+              .maybeSingle();
+
+            if (cRow) {
+              coupleInfo = {
+                id: cRow.id,
+                inviteCode: cRow.invite_code,
+                partner1Id: cRow.partner_1_id,
+                partner2Id: cRow.partner_2_id,
+                inviteExpiresAt: cRow.invite_expires_at,
+                createdAt: cRow.created_at,
+              };
+
+              const partnerId =
+                cRow.partner_1_id === authUser.id ? cRow.partner_2_id : cRow.partner_1_id;
+              if (partnerId) {
+                const { data: pRow } = await supabase
+                  .from('users')
+                  .select('id, full_name, email, couple_id')
+                  .eq('id', partnerId)
+                  .maybeSingle();
+                if (pRow) {
+                  partnerProfile = {
+                    id: pRow.id,
+                    fullName: pRow.full_name,
+                    email: pRow.email,
+                    coupleId: pRow.couple_id,
+                  };
+                }
+              }
+
+              subscribeSupabaseRealtime(cRow.id);
+            }
+          }
+
           set({
             initialized: true,
             theme,
             isDemoMode: false,
             user: profile,
+            partner: partnerProfile,
+            couple: coupleInfo,
             adhkarRemaining: mergedAdhkar,
             tasbihPresets: mergedTasbih,
             quranWird,
