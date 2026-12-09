@@ -9,6 +9,7 @@ import {
   Gamepad2,
   Globe,
   Lock,
+  MessageCircleHeart,
   Mic,
   MicOff,
   PhoneOff,
@@ -104,7 +105,7 @@ function DiceFace({
       disabled={disabled || used}
       onClick={onClick}
       style={{ animationDelay: `${delayMs}ms` }}
-      className={`relative w-13 h-13 rounded-2xl p-2 grid grid-cols-3 grid-rows-3 gap-0.5 transition-all animate-dice-pop ${
+      className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl p-1.5 grid grid-cols-3 grid-rows-3 gap-0.5 transition-all animate-dice-pop ${
         used
           ? 'bg-black/5 dark:bg-white/5 border border-[#E8DCE3] dark:border-[#232D47] opacity-40 scale-90 cursor-default'
           : selected
@@ -143,10 +144,10 @@ function DiceFace({
   );
 }
 
-function DiceCupIcon({ cupState }: { cupState: 'idle' | 'shaking' | 'tipping' }) {
+function DiceCupIcon({ cupState, compact = false }: { cupState: 'idle' | 'shaking' | 'tipping'; compact?: boolean }) {
   return (
     <div
-      className={`relative w-14 h-14 flex items-center justify-center select-none ${
+      className={`relative ${compact ? 'w-11 h-11' : 'w-14 h-14'} flex items-center justify-center select-none ${
         cupState === 'shaking'
           ? 'animate-cup-shake'
           : cupState === 'tipping'
@@ -154,7 +155,7 @@ function DiceCupIcon({ cupState }: { cupState: 'idle' | 'shaking' | 'tipping' })
             : ''
       }`}
     >
-      <svg viewBox="0 0 64 64" className="w-13 h-13 drop-shadow-md">
+      <svg viewBox="0 0 64 64" className={`${compact ? 'w-10 h-10' : 'w-13 h-13'} drop-shadow-md`}>
         <defs>
           <linearGradient id="cupBody" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#C42573" />
@@ -193,6 +194,7 @@ export function GamesView() {
   // 3-step pro flow: 'hub' (Games list) -> 'lobby' (Pre-game setup) -> 'playing' (Clean Arena)
   const [screen, setScreen] = useState<'hub' | 'lobby' | 'playing'>('hub');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
 
   const canUseCloudRealtime = isSupabaseConfigured && !isDemoMode && Boolean(couple?.id && user?.id);
 
@@ -930,7 +932,7 @@ export function GamesView() {
   }
 
   // ============================================================================
-  // SCREEN 3: PRO GAME ARENA (Clean Board + Opposing Avatars + Avatar-Side Mic)
+  // SCREEN 3: PRO FULL-SCREEN ZERO-SCROLL ARENA (100dvh, Fits Everything Cleanly)
   // ============================================================================
   const totalPerPlayer = game.variant === 'quick' ? 2 : 4;
   const homeCountFor = (seat: LudoPlayer) =>
@@ -938,32 +940,32 @@ export function GamesView() {
   const scoreFor = (seat: LudoPlayer) => (seat === 0 ? scores.player0 : scores.player1);
 
   return (
-    <div className="space-y-3">
+    <div className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#FAF7F9] dark:bg-[#0F1423]">
       {/* Hidden audio element for partner's WebRTC voice */}
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
-      {/* Slim Pro Arena Top Bar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setScreen('lobby')}
-            className="w-9 h-9 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center"
-            aria-label="العودة لإعداد المباراة"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold">Six (سيس)</h2>
+      <div className="h-full max-w-lg mx-auto flex flex-col justify-between px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] gap-1.5">
+        {/* 1. Ultra-Slim Top Arena Bar */}
+        <div className="flex items-center justify-between gap-2 shrink-0 h-9">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setScreen('lobby')}
+              className="w-8 h-8 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center shrink-0"
+              aria-label="العودة لإعداد المباراة"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <h2 className="text-xs font-bold shrink-0">Six (سيس)</h2>
             {game.mode === 'online' && canUseCloudRealtime ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[10px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[10px] font-bold truncate">
                 {realtimeConnected ? (
-                  <Wifi className="w-3 h-3 text-[#34C759]" />
+                  <Wifi className="w-3 h-3 text-[#34C759] shrink-0" />
                 ) : (
-                  <WifiOff className="w-3 h-3 text-[#F59E0B]" />
+                  <WifiOff className="w-3 h-3 text-[#F59E0B] shrink-0" />
                 )}
-                <span>
-                  {syncingOnline ? 'مزامنة...' : partnerOnline ? 'شريكك متصل 🟢' : 'بانتظار الشريك'}
+                <span className="truncate">
+                  {syncingOnline ? 'مزامنة...' : partnerOnline ? 'متصل 🟢' : 'بانتظار الشريك'}
                 </span>
               </span>
             ) : (
@@ -972,429 +974,432 @@ export function GamesView() {
               </span>
             )}
           </div>
-        </div>
 
-        {/* In-Game Settings Button (Avatar, Shape, Restart, Change Mode) */}
-        <button
-          type="button"
-          onClick={() => setSettingsOpen(true)}
-          className="h-9 px-3 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-bold text-[#1C252C] dark:text-white inline-flex items-center gap-1.5"
-          aria-label="إعدادات اللعبة والأفاتار"
-        >
-          <Settings className="w-4 h-4 text-[#A2185B] dark:text-[#F279B2]" />
-          <span>الإعدادات</span>
-        </button>
-      </div>
-
-      {/* ============================================================ */}
-      {/* TOP PLAYER HUD (OPPONENT — Avatar + Partner Voice Status)    */}
-      {/* ============================================================ */}
-      <div
-        className={`rounded-2xl px-3.5 py-2.5 border-2 flex items-center justify-between gap-2.5 transition ${
-          game.currentTurn === topSeat && game.winner === null
-            ? topSeat === 0
-              ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-sm'
-              : 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-sm'
-            : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <PlayerAvatar
-            config={seatAvatars[topSeat]}
-            size="md"
-            activeTurn={game.currentTurn === topSeat && game.winner === null}
-            speaking={remoteSpeaking}
-          />
-
-          {/* Partner Mic / Speaker Button RIGHT NEXT TO AVATAR */}
-          {game.mode === 'online' && (
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setSpeakerMuted((s) => !s)}
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${
-                speakerMuted
-                  ? 'bg-[#E11D48]/15 text-[#E11D48]'
-                  : remoteSpeaking
-                    ? 'bg-[#2DAAE1] text-white ring-4 ring-[#2DAAE1]/30'
-                    : voiceActive
-                      ? 'bg-[#2DAAE1]/15 text-[#2DAAE1]'
-                      : 'bg-[#FAF7F9] dark:bg-[#0F1423] text-[#8E9BB5]'
+              onClick={() => setReactionsOpen((v) => !v)}
+              className={`w-8 h-8 rounded-xl border flex items-center justify-center transition ${
+                reactionsOpen
+                  ? 'bg-[#A2185B] border-[#A2185B] text-white'
+                  : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47] text-[#A2185B] dark:text-[#F279B2]'
               }`}
-              title={speakerMuted ? 'تشغيل صوت الشريك' : 'كتم صوت الشريك'}
-              aria-label="صوت الشريك"
+              title="رسائل سريعة للشريك"
+              aria-label="رسائل سريعة"
             >
-              {speakerMuted ? (
-                <VolumeX className="w-4 h-4" />
-              ) : partnerMuted ? (
-                <MicOff className="w-4 h-4" />
-              ) : (
-                <Volume2 className="w-4 h-4" />
-              )}
+              <MessageCircleHeart className="w-4 h-4" />
             </button>
-          )}
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  topSeat === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
-                }`}
-              />
-              <span className="text-xs font-bold truncate">{playerNames[topSeat]}</span>
-            </div>
-            <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
-              في البيت: {homeCountFor(topSeat)}/{totalPerPlayer}
-              {game.currentTurn === topSeat && game.winner === null ? ' • دوره الآن' : ''}
-            </p>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[11px] font-bold text-[#1C252C] dark:text-white inline-flex items-center gap-1"
+              aria-label="إعدادات اللعبة والأفاتار"
+            >
+              <Settings className="w-3.5 h-3.5 text-[#A2185B] dark:text-[#F279B2]" />
+              <span>الإعدادات</span>
+            </button>
           </div>
         </div>
 
-        <span className="px-2.5 py-1 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] text-xs font-bold inline-flex items-center gap-1 shrink-0">
-          <Trophy className="w-3.5 h-3.5 text-[#D4A373]" />
-          <span>{scoreFor(topSeat)}</span>
-        </span>
-      </div>
-
-      {/* ============================================================ */}
-      {/* CENTER 15x15 SIX (سيس) BOARD                                 */}
-      {/* ============================================================ */}
-      <div
-        dir="ltr"
-        className="w-full max-w-[440px] mx-auto aspect-square bg-white dark:bg-[#141B2D] rounded-2xl p-1.5 shadow-md border-2 border-[#E8DCE3] dark:border-[#232D47] relative"
-      >
-        <div className="w-full h-full grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] rounded-xl overflow-hidden border border-[#DCD6C8] dark:border-[#26324F]">
-          {Array.from({ length: 15 * 15 }).map((_, idx) => {
-            const r = Math.floor(idx / 15);
-            const c = idx % 15;
-            const key = `${r},${c}`;
-
-            const inTopLeft = r < 6 && c < 6;
-            const inTopRight = r < 6 && c > 8;
-            const inBottomLeft = r > 8 && c < 6;
-            const inBottomRight = r > 8 && c > 8;
-            const inCenter = r >= 6 && r <= 8 && c >= 6 && c <= 8;
-
-            const isP1Start = r === 6 && c === 1;
-            const isP0Start = r === 8 && c === 13;
-            const isSafe = safeCoordSet.has(key);
-            const p0Step = homeStretchP0.get(key);
-            const p1Step = homeStretchP1.get(key);
-            const isP0Stretch = p0Step !== undefined;
-            const isP1Stretch = p1Step !== undefined;
-            const stretchStepNum = p0Step ?? p1Step;
-
-            let cellBg = 'bg-[#FCFBF8] dark:bg-[#181F33]';
-            if (inTopLeft) cellBg = 'bg-[#2DAAE1]/25 dark:bg-[#2DAAE1]/20';
-            else if (inBottomRight) cellBg = 'bg-[#A2185B]/25 dark:bg-[#A2185B]/25';
-            else if (inTopRight || inBottomLeft) cellBg = 'bg-[#F1EBF0]/70 dark:bg-[#0F1423]/80';
-            else if (inCenter) cellBg = 'bg-[#A2185B]/15 dark:bg-[#A2185B]/25';
-            else if (isP0Start || isP0Stretch) cellBg = 'bg-[#A2185B]/30 dark:bg-[#A2185B]/40';
-            else if (isP1Start || isP1Stretch) cellBg = 'bg-[#2DAAE1]/35 dark:bg-[#2DAAE1]/40';
-
-            const cellTokens = tokensByCell.get(key) ?? [];
-
-            return (
-              <div
-                key={key}
-                className={`relative flex items-center justify-center ${cellBg} ${
-                  inTopLeft || inTopRight || inBottomLeft || inBottomRight || inCenter
-                    ? ''
-                    : 'border-[0.5px] border-[#E8DCE3] dark:border-[#232D47]'
-                }`}
-              >
-                {isSafe && cellTokens.length === 0 && (
-                  <Star className="w-3 h-3 text-[#8C98A0]/70 fill-current" />
-                )}
-
-                {stretchStepNum !== undefined && cellTokens.length === 0 && (
-                  <span className="text-[9px] font-bold text-[#1C252C]/55 dark:text-white/55 select-none">
-                    {stretchStepNum}
-                  </span>
-                )}
-
-                {r === 7 && c === 7 && (
-                  <div className="flex flex-col items-center justify-center leading-none">
-                    <Crown className="w-3.5 h-3.5 text-[#2DAAE1] fill-[#2DAAE1]/30" />
-                    <span className="text-[7px] font-bold text-[#A2185B] dark:text-[#F279B2]">6</span>
-                  </div>
-                )}
-
-                {((r === 1 || r === 3) && (c === 1 || c === 3)) ||
-                ((r === 10 || r === 12) && (c === 10 || c === 12)) ? (
-                  <span className="w-[78%] h-[78%] rounded-full bg-white/80 dark:bg-[#0F1423]/70 border border-black/10 absolute" />
-                ) : null}
-
-                {cellTokens.map((token, tIdx) => {
-                  const isLockedThisRoll =
-                    game.hasRolled &&
-                    token.player === game.currentTurn &&
-                    game.lockedTokenIdsThisRoll.includes(token.id);
-
-                  const isMovable =
-                    isMyTurn &&
-                    token.player === game.currentTurn &&
-                    movableIds.includes(token.id);
-
-                  const offsetClass =
-                    cellTokens.length > 1
-                      ? tIdx % 2 === 0
-                        ? '-translate-x-[18%] -translate-y-[10%] scale-85'
-                        : 'translate-x-[18%] translate-y-[10%] scale-85'
-                      : '';
-
-                  return (
-                    <button
-                      key={`${token.player}-${token.id}`}
-                      type="button"
-                      disabled={!isMovable}
-                      onClick={() => handleMoveToken(token.id)}
-                      className={`relative z-10 w-[82%] h-[82%] rounded-full border-2 border-white shadow-md flex items-center justify-center text-[9px] font-bold text-white transition-transform ${offsetClass} ${
-                        token.player === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
-                      } ${
-                        isLockedThisRoll
-                          ? 'opacity-65 ring-2 ring-amber-400 cursor-not-allowed'
-                          : isMovable
-                            ? 'ring-2 ring-[#2DAAE1] scale-110 animate-bounce cursor-pointer z-20'
-                            : 'cursor-default'
-                      }`}
-                      aria-label={`قطعة ${token.id + 1}`}
-                      title={isLockedThisRoll ? 'مقفلة لبقية هذه الرمية بعد القتل' : undefined}
-                    >
-                      {isLockedThisRoll ? <Lock className="w-2.5 h-2.5" /> : token.id + 1}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Winner Overlay */}
-        {game.winner !== null && (
-          <div
-            dir="rtl"
-            className="absolute inset-0 bg-[#0F1423]/80 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-6 text-center text-white z-30"
-          >
-            <PlayerAvatar config={seatAvatars[game.winner]} size="lg" activeTurn />
-            <h3 className="text-xl font-bold mt-3 mb-1">مبروك {playerNames[game.winner]}! 🎉</h3>
-            <p className="text-xs text-white/80 mb-5">فوز رائع في لعبة Six (سيس)</p>
-            <div className="flex items-center gap-2">
+        {/* Floating Quick Reactions Tray (overlays without pushing layout!) */}
+        {reactionsOpen && (
+          <div className="fixed top-12 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-white/95 dark:bg-[#181F33]/95 backdrop-blur-md rounded-2xl p-2 shadow-xl border border-[#E8DCE3] dark:border-[#232D47] flex items-center gap-1.5 overflow-x-auto">
+            {GAME_REACTIONS.map((msg) => (
               <button
+                key={msg}
                 type="button"
-                onClick={() => startNewMatch(game.mode, game.variant)}
-                className="min-h-[46px] px-5 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-sm font-bold"
+                onClick={() => {
+                  void sendCheer(`🎲 Six (سيس): ${msg}`);
+                  setReactionsOpen(false);
+                }}
+                className="min-h-[34px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#232D47] text-[11px] font-semibold whitespace-nowrap hover:border-[#A2185B] transition shrink-0"
               >
-                جولة جديدة 🎲
+                {msg}
               </button>
-              <button
-                type="button"
-                onClick={() => setScreen('lobby')}
-                className="min-h-[46px] px-4 rounded-xl bg-white/15 text-white text-xs font-bold"
-              >
-                اللوبي
-              </button>
-            </div>
+            ))}
           </div>
         )}
-      </div>
 
-      {/* ============================================================ */}
-      {/* BOTTOM PLAYER HUD (YOU — Avatar + Live Mic RIGHT NEXT TO IT) */}
-      {/* ============================================================ */}
-      <div
-        className={`rounded-2xl px-3.5 py-2.5 border-2 flex items-center justify-between gap-2.5 transition ${
-          game.currentTurn === bottomSeat && game.winner === null
-            ? bottomSeat === 0
-              ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-sm'
-              : 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-sm'
-            : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <PlayerAvatar
-            config={seatAvatars[bottomSeat]}
-            size="md"
-            activeTurn={game.currentTurn === bottomSeat && game.winner === null}
-            speaking={localSpeaking}
-            onClick={() => setSettingsOpen(true)}
-          />
+        {/* 2. TOP PLAYER HUD (OPPONENT — Compact Avatar + Voice Status) */}
+        <div
+          className={`shrink-0 rounded-2xl px-3 py-1.5 border-2 flex items-center justify-between gap-2 transition ${
+            game.currentTurn === topSeat && game.winner === null
+              ? topSeat === 0
+                ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-xs'
+                : 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-xs'
+              : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <PlayerAvatar
+              config={seatAvatars[topSeat]}
+              size="sm"
+              activeTurn={game.currentTurn === topSeat && game.winner === null}
+              speaking={remoteSpeaking}
+            />
 
-          {/* Live Mic Button RIGHT NEXT TO YOUR AVATAR */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!voiceActive ? (
+            {game.mode === 'online' && (
               <button
                 type="button"
-                onClick={() => void handleJoinVoice()}
-                className="w-10 h-10 rounded-full bg-[#A2185B] hover:bg-[#87134B] text-white flex items-center justify-center shadow-sm active:scale-95 transition"
-                title="فتح المايك للتحدث مع شريكك"
-                aria-label="فتح المايك"
-              >
-                <Mic className="w-4 h-4" />
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={handleToggleMute}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition ${
-                    isMuted
-                      ? 'bg-[#2DAAE1]/20 text-[#2DAAE1]'
-                      : localSpeaking
-                        ? 'bg-[#34C759] text-white ring-4 ring-[#34C759]/30'
-                        : 'bg-[#A2185B] text-white'
-                  }`}
-                  title={isMuted ? 'إلغاء كتم المايك' : 'كتم المايك'}
-                  aria-label="كتم المايك"
-                >
-                  {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLeaveVoice}
-                  className="w-8 h-8 rounded-full bg-[#E11D48]/15 text-[#E11D48] flex items-center justify-center transition"
-                  title="إغلاق المايك"
-                  aria-label="إغلاق المايك"
-                >
-                  <PhoneOff className="w-3.5 h-3.5" />
-                </button>
-              </>
-            )}
-          </div>
-
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span
-                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  bottomSeat === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                onClick={() => setSpeakerMuted((s) => !s)}
+                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition ${
+                  speakerMuted
+                    ? 'bg-[#E11D48]/15 text-[#E11D48]'
+                    : remoteSpeaking
+                      ? 'bg-[#2DAAE1] text-white ring-3 ring-[#2DAAE1]/30'
+                      : voiceActive
+                        ? 'bg-[#2DAAE1]/15 text-[#2DAAE1]'
+                        : 'bg-[#FAF7F9] dark:bg-[#0F1423] text-[#8E9BB5]'
                 }`}
-              />
-              <span className="text-xs font-bold truncate">{playerNames[bottomSeat]}</span>
+                title={speakerMuted ? 'تشغيل صوت الشريك' : 'كتم صوت الشريك'}
+                aria-label="صوت الشريك"
+              >
+                {speakerMuted ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : partnerMuted ? (
+                  <MicOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    topSeat === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                  }`}
+                />
+                <span className="text-xs font-bold truncate">{playerNames[topSeat]}</span>
+              </div>
+              <p className="text-[10px] text-[#5C6B73] dark:text-[#8E9BB5] leading-tight">
+                في البيت: {homeCountFor(topSeat)}/{totalPerPlayer}
+                {game.currentTurn === topSeat && game.winner === null ? ' • دوره الآن' : ''}
+              </p>
             </div>
-            <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
-              في البيت: {homeCountFor(bottomSeat)}/{totalPerPlayer}
-              {voiceActive ? (isMuted ? ' • المايك مكتوم' : ' • المايك مفتوح 🎙️') : ''}
-            </p>
-          </div>
-        </div>
-
-        <span className="px-2.5 py-1 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] text-xs font-bold inline-flex items-center gap-1 shrink-0">
-          <Trophy className="w-3.5 h-3.5 text-[#D4A373]" />
-          <span>{scoreFor(bottomSeat)}</span>
-        </span>
-      </div>
-
-      {voiceError && (
-        <p className="text-xs text-[#E11D48] dark:text-[#FB7185] bg-[#E11D48]/10 px-3 py-2 rounded-xl">
-          {voiceError}
-        </p>
-      )}
-
-      {/* ============================================================ */}
-      {/* INTERACTIVE 3-DICE CUP & ROLLED 3-DICE TRAY                  */}
-      {/* ============================================================ */}
-      <div className="bg-white dark:bg-[#181F33] rounded-2xl p-3.5 shadow-sm border border-[#E8DCE3] dark:border-[#232D47] space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[#A2185B] dark:text-[#F279B2]">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>دور: {playerNames[game.currentTurn]}</span>
-            </div>
-            <p className="text-[11px] text-[#5C6B73] dark:text-[#96A2BC] mt-0.5 leading-relaxed">
-              {game.lastEvent}
-            </p>
           </div>
 
-          {game.hasRolled && game.rollHadSix && (
-            <span className="px-2.5 py-1 rounded-full bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-[10px] font-bold shrink-0">
-              رمية إضافية ✨
-            </span>
-          )}
+          <span className="px-2 py-0.5 rounded-lg bg-[#FAF7F9] dark:bg-[#0F1423] text-[11px] font-bold inline-flex items-center gap-1 shrink-0">
+            <Trophy className="w-3 h-3 text-[#D4A373]" />
+            <span>{scoreFor(topSeat)}</span>
+          </span>
         </div>
 
-        <div className="flex items-center justify-between gap-2.5">
-          <button
-            type="button"
-            onPointerDown={handleCupPointerDown}
-            onPointerUp={handleCupPointerUp}
-            onPointerLeave={handleCupPointerUp}
-            onPointerCancel={handleCupPointerUp}
-            disabled={cupState === 'tipping' || game.hasRolled || !isMyTurn}
-            className={`shrink-0 flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-2xl border-2 transition select-none touch-none ${
-              cupState === 'shaking'
-                ? 'bg-[#A2185B] border-[#F279B2] text-white scale-[0.98] shadow-lg'
-                : !game.hasRolled && isMyTurn
-                  ? 'bg-gradient-to-l from-[#A2185B] to-[#87134B] border-[#A2185B] text-white shadow-md active:scale-95'
-                  : 'bg-[#FAF7F9] dark:bg-[#0F1423] border-[#E8DCE3] dark:border-[#232D47] text-[#6C7A82] dark:text-[#7D8AA6] opacity-60'
-            }`}
+        {/* 3. CENTER RESPONSIVE SQUARE BOARD (Auto-fits remaining viewport height!) */}
+        <div className="flex-1 min-h-0 flex items-center justify-center">
+          <div
+            dir="ltr"
+            style={{ width: 'min(100%, 420px, calc(100dvh - 270px))' }}
+            className="aspect-square bg-white dark:bg-[#141B2D] rounded-2xl p-1 shadow-md border-2 border-[#E8DCE3] dark:border-[#232D47] relative"
           >
-            <DiceCupIcon cupState={cupState} />
-            <div className="text-right">
-              <span className="block text-xs font-bold">
-                {cupState === 'shaking'
-                  ? 'جاري الهزّ...'
-                  : cupState === 'tipping'
-                    ? 'تخرج الأحجار!'
-                    : 'كأس النرد'}
-              </span>
-              <span className="text-[10px] opacity-85 block mt-0.5">
-                {!isMyTurn
-                  ? 'انتظر دورك'
-                  : game.hasRolled
-                    ? 'حرّك الأحجار'
-                    : 'اضغط أو هزّ'}
-              </span>
-            </div>
-          </button>
+            <div className="w-full h-full grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] rounded-xl overflow-hidden border border-[#DCD6C8] dark:border-[#26324F]">
+              {Array.from({ length: 15 * 15 }).map((_, idx) => {
+                const r = Math.floor(idx / 15);
+                const c = idx % 15;
+                const key = `${r},${c}`;
 
-          <div className="flex-1 flex items-center justify-end gap-1.5">
-            {game.diceValues.length === 3 ? (
-              game.diceValues.map((val, idx) => {
-                const used = Boolean(game.usedDice[idx]);
-                const playable =
-                  !used &&
-                  game.hasRolled &&
-                  isMyTurn &&
-                  getMovableTokenIdsForDie(
-                    game.tokens,
-                    game.currentTurn,
-                    val,
-                    game.lockedTokenIdsThisRoll
-                  ).length > 0;
+                const inTopLeft = r < 6 && c < 6;
+                const inTopRight = r < 6 && c > 8;
+                const inBottomLeft = r > 8 && c < 6;
+                const inBottomRight = r > 8 && c > 8;
+                const inCenter = r >= 6 && r <= 8 && c >= 6 && c <= 8;
+
+                const isP1Start = r === 6 && c === 1;
+                const isP0Start = r === 8 && c === 13;
+                const isSafe = safeCoordSet.has(key);
+                const p0Step = homeStretchP0.get(key);
+                const p1Step = homeStretchP1.get(key);
+                const isP0Stretch = p0Step !== undefined;
+                const isP1Stretch = p1Step !== undefined;
+                const stretchStepNum = p0Step ?? p1Step;
+
+                let cellBg = 'bg-[#FCFBF8] dark:bg-[#181F33]';
+                if (inTopLeft) cellBg = 'bg-[#2DAAE1]/25 dark:bg-[#2DAAE1]/20';
+                else if (inBottomRight) cellBg = 'bg-[#A2185B]/25 dark:bg-[#A2185B]/25';
+                else if (inTopRight || inBottomLeft) cellBg = 'bg-[#F1EBF0]/70 dark:bg-[#0F1423]/80';
+                else if (inCenter) cellBg = 'bg-[#A2185B]/15 dark:bg-[#A2185B]/25';
+                else if (isP0Start || isP0Stretch) cellBg = 'bg-[#A2185B]/30 dark:bg-[#A2185B]/40';
+                else if (isP1Start || isP1Stretch) cellBg = 'bg-[#2DAAE1]/35 dark:bg-[#2DAAE1]/40';
+
+                const cellTokens = tokensByCell.get(key) ?? [];
 
                 return (
-                  <DiceFace
-                    key={`${idx}-${val}-${game.hasRolled}`}
-                    value={val}
-                    selected={game.selectedDieIndex === idx && !used}
-                    used={used}
-                    isSix={val === 6}
-                    disabled={!playable}
-                    delayMs={idx * 70}
-                    onClick={() => handleSelectDie(idx)}
-                  />
+                  <div
+                    key={key}
+                    className={`relative flex items-center justify-center ${cellBg} ${
+                      inTopLeft || inTopRight || inBottomLeft || inBottomRight || inCenter
+                        ? ''
+                        : 'border-[0.5px] border-[#E8DCE3] dark:border-[#232D47]'
+                    }`}
+                  >
+                    {isSafe && cellTokens.length === 0 && (
+                      <Star className="w-2.5 h-2.5 text-[#8C98A0]/70 fill-current" />
+                    )}
+
+                    {stretchStepNum !== undefined && cellTokens.length === 0 && (
+                      <span className="text-[8px] font-bold text-[#1C252C]/55 dark:text-white/55 select-none">
+                        {stretchStepNum}
+                      </span>
+                    )}
+
+                    {r === 7 && c === 7 && (
+                      <div className="flex flex-col items-center justify-center leading-none">
+                        <Crown className="w-3 h-3 text-[#2DAAE1] fill-[#2DAAE1]/30" />
+                        <span className="text-[7px] font-bold text-[#A2185B] dark:text-[#F279B2]">6</span>
+                      </div>
+                    )}
+
+                    {((r === 1 || r === 3) && (c === 1 || c === 3)) ||
+                    ((r === 10 || r === 12) && (c === 10 || c === 12)) ? (
+                      <span className="w-[78%] h-[78%] rounded-full bg-white/80 dark:bg-[#0F1423]/70 border border-black/10 absolute" />
+                    ) : null}
+
+                    {cellTokens.map((token, tIdx) => {
+                      const isLockedThisRoll =
+                        game.hasRolled &&
+                        token.player === game.currentTurn &&
+                        game.lockedTokenIdsThisRoll.includes(token.id);
+
+                      const isMovable =
+                        isMyTurn &&
+                        token.player === game.currentTurn &&
+                        movableIds.includes(token.id);
+
+                      const offsetClass =
+                        cellTokens.length > 1
+                          ? tIdx % 2 === 0
+                            ? '-translate-x-[18%] -translate-y-[10%] scale-85'
+                            : 'translate-x-[18%] translate-y-[10%] scale-85'
+                          : '';
+
+                      return (
+                        <button
+                          key={`${token.player}-${token.id}`}
+                          type="button"
+                          disabled={!isMovable}
+                          onClick={() => handleMoveToken(token.id)}
+                          className={`relative z-10 w-[82%] h-[82%] rounded-full border-2 border-white shadow-md flex items-center justify-center text-[8px] font-bold text-white transition-transform ${offsetClass} ${
+                            token.player === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                          } ${
+                            isLockedThisRoll
+                              ? 'opacity-65 ring-2 ring-amber-400 cursor-not-allowed'
+                              : isMovable
+                                ? 'ring-2 ring-[#2DAAE1] scale-110 animate-bounce cursor-pointer z-20'
+                                : 'cursor-default'
+                          }`}
+                          aria-label={`قطعة ${token.id + 1}`}
+                          title={isLockedThisRoll ? 'مقفلة لبقية هذه الرمية بعد القتل' : undefined}
+                        >
+                          {isLockedThisRoll ? <Lock className="w-2.5 h-2.5" /> : token.id + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
                 );
-              })
-            ) : (
-              <div className="text-left text-[11px] text-[#6C7A82] dark:text-[#7D8AA6]">
-                3 أحجار داخل الكأس
+              })}
+            </div>
+
+            {/* Winner Overlay */}
+            {game.winner !== null && (
+              <div
+                dir="rtl"
+                className="absolute inset-0 bg-[#0F1423]/80 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-5 text-center text-white z-30"
+              >
+                <PlayerAvatar config={seatAvatars[game.winner]} size="lg" activeTurn />
+                <h3 className="text-lg font-bold mt-2.5 mb-1">مبروك {playerNames[game.winner]}! 🎉</h3>
+                <p className="text-xs text-white/80 mb-4">فوز رائع في لعبة Six (سيس)</p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startNewMatch(game.mode, game.variant)}
+                    className="min-h-[42px] px-5 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold"
+                  >
+                    جولة جديدة 🎲
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setScreen('lobby')}
+                    className="min-h-[42px] px-4 rounded-xl bg-white/15 text-white text-xs font-bold"
+                  >
+                    اللوبي
+                  </button>
+                </div>
               </div>
             )}
           </div>
         </div>
-      </div>
 
-      {/* Quick Couple Reactions */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {GAME_REACTIONS.map((msg) => (
-          <button
-            key={msg}
-            type="button"
-            onClick={() => void sendCheer(`🎲 Six (سيس): ${msg}`)}
-            className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-semibold whitespace-nowrap hover:border-[#A2185B] transition shrink-0"
-          >
-            {msg}
-          </button>
-        ))}
+        {/* 4. BOTTOM PLAYER HUD (YOU — Compact Avatar + Live Mic Right Beside It) */}
+        <div
+          className={`shrink-0 rounded-2xl px-3 py-1.5 border-2 flex items-center justify-between gap-2 transition ${
+            game.currentTurn === bottomSeat && game.winner === null
+              ? bottomSeat === 0
+                ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-xs'
+                : 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-xs'
+              : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <PlayerAvatar
+              config={seatAvatars[bottomSeat]}
+              size="sm"
+              activeTurn={game.currentTurn === bottomSeat && game.winner === null}
+              speaking={localSpeaking}
+              onClick={() => setSettingsOpen(true)}
+            />
+
+            {/* Live Mic Button RIGHT NEXT TO YOUR AVATAR */}
+            <div className="flex items-center gap-1 shrink-0">
+              {!voiceActive ? (
+                <button
+                  type="button"
+                  onClick={() => void handleJoinVoice()}
+                  className="w-8 h-8 rounded-full bg-[#A2185B] hover:bg-[#87134B] text-white flex items-center justify-center shadow-xs active:scale-95 transition"
+                  title="فتح المايك للتحدث مع شريكك"
+                  aria-label="فتح المايك"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                      isMuted
+                        ? 'bg-[#2DAAE1]/20 text-[#2DAAE1]'
+                        : localSpeaking
+                          ? 'bg-[#34C759] text-white ring-3 ring-[#34C759]/30'
+                          : 'bg-[#A2185B] text-white'
+                    }`}
+                    title={isMuted ? 'إلغاء كتم المايك' : 'كتم المايك'}
+                    aria-label="كتم المايك"
+                  >
+                    {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLeaveVoice}
+                    className="w-7 h-7 rounded-full bg-[#E11D48]/15 text-[#E11D48] flex items-center justify-center transition"
+                    title="إغلاق المايك"
+                    aria-label="إغلاق المايك"
+                  >
+                    <PhoneOff className="w-3 h-3" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    bottomSeat === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                  }`}
+                />
+                <span className="text-xs font-bold truncate">{playerNames[bottomSeat]}</span>
+              </div>
+              <p className="text-[10px] text-[#5C6B73] dark:text-[#8E9BB5] leading-tight truncate">
+                في البيت: {homeCountFor(bottomSeat)}/{totalPerPlayer}
+                {voiceError
+                  ? ` • ${voiceError}`
+                  : voiceActive
+                    ? isMuted
+                      ? ' • مكتوم'
+                      : ' • المايك مفتوح 🎙️'
+                    : ''}
+              </p>
+            </div>
+          </div>
+
+          <span className="px-2 py-0.5 rounded-lg bg-[#FAF7F9] dark:bg-[#0F1423] text-[11px] font-bold inline-flex items-center gap-1 shrink-0">
+            <Trophy className="w-3 h-3 text-[#D4A373]" />
+            <span>{scoreFor(bottomSeat)}</span>
+          </span>
+        </div>
+
+        {/* 5. COMPACT DICE CUP & 3-DICE CONTROL BAR */}
+        <div className="shrink-0 bg-white dark:bg-[#181F33] rounded-2xl px-3 py-2 shadow-sm border border-[#E8DCE3] dark:border-[#232D47] space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-[#5C6B73] dark:text-[#96A2BC] truncate flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-[#A2185B] dark:text-[#F279B2] shrink-0" />
+              <span className="truncate">{game.lastEvent}</span>
+            </p>
+            {game.hasRolled && game.rollHadSix && (
+              <span className="px-2 py-0.5 rounded-full bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-[10px] font-bold shrink-0">
+                رمية إضافية ✨
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onPointerDown={handleCupPointerDown}
+              onPointerUp={handleCupPointerUp}
+              onPointerLeave={handleCupPointerUp}
+              onPointerCancel={handleCupPointerUp}
+              disabled={cupState === 'tipping' || game.hasRolled || !isMyTurn}
+              className={`shrink-0 flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-xl border-2 transition select-none touch-none ${
+                cupState === 'shaking'
+                  ? 'bg-[#A2185B] border-[#F279B2] text-white scale-[0.98] shadow-md'
+                  : !game.hasRolled && isMyTurn
+                    ? 'bg-gradient-to-l from-[#A2185B] to-[#87134B] border-[#A2185B] text-white shadow-sm active:scale-95'
+                    : 'bg-[#FAF7F9] dark:bg-[#0F1423] border-[#E8DCE3] dark:border-[#232D47] text-[#6C7A82] dark:text-[#7D8AA6] opacity-60'
+              }`}
+            >
+              <DiceCupIcon cupState={cupState} compact />
+              <div className="text-right leading-tight">
+                <span className="block text-xs font-bold">
+                  {cupState === 'shaking'
+                    ? 'هزّ...'
+                    : cupState === 'tipping'
+                      ? 'رمي!'
+                      : 'كأس النرد'}
+                </span>
+                <span className="text-[9px] opacity-85 block">
+                  {!isMyTurn ? 'انتظر' : game.hasRolled ? 'حرّك' : 'اضغط'}
+                </span>
+              </div>
+            </button>
+
+            <div className="flex-1 flex items-center justify-end gap-1.5">
+              {game.diceValues.length === 3 ? (
+                game.diceValues.map((val, idx) => {
+                  const used = Boolean(game.usedDice[idx]);
+                  const playable =
+                    !used &&
+                    game.hasRolled &&
+                    isMyTurn &&
+                    getMovableTokenIdsForDie(
+                      game.tokens,
+                      game.currentTurn,
+                      val,
+                      game.lockedTokenIdsThisRoll
+                    ).length > 0;
+
+                  return (
+                    <DiceFace
+                      key={`${idx}-${val}-${game.hasRolled}`}
+                      value={val}
+                      selected={game.selectedDieIndex === idx && !used}
+                      used={used}
+                      isSix={val === 6}
+                      disabled={!playable}
+                      delayMs={idx * 70}
+                      onClick={() => handleSelectDie(idx)}
+                    />
+                  );
+                })
+              ) : (
+                <span className="text-[11px] text-[#6C7A82] dark:text-[#7D8AA6]">
+                  3 أحجار داخل الكأس
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* In-Game Settings & Avatar Customizer Modal */}
