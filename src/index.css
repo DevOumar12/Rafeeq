@@ -42,3 +42,37 @@
   background: rgba(162, 24, 91, 0.25);
   border-radius: 9999px;
 }
+
+/* Dice Cup shake & spill animations for Six (سيس) */
+@keyframes cup-shake {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  15% { transform: rotate(-14deg) translate(-3px, -2px); }
+  30% { transform: rotate(14deg) translate(3px, 1px); }
+  45% { transform: rotate(-16deg) translate(-2px, -3px); }
+  60% { transform: rotate(15deg) translate(3px, -1px); }
+  75% { transform: rotate(-10deg) translate(-2px, 2px); }
+}
+
+@keyframes cup-tip {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(-115deg) translateY(-6px) scale(1.06); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes dice-pop {
+  0% { transform: scale(0.35) rotate(-25deg); opacity: 0; }
+  70% { transform: scale(1.1) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.animate-cup-shake {
+  animation: cup-shake 0.36s ease-in-out infinite;
+}
+
+.animate-cup-tip {
+  animation: cup-tip 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-dice-pop {
+  animation: dice-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}

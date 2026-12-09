@@ -1,11 +1,15 @@
 /**
- * Ludo Star Game Engine for Rafeek (2-Player Couple Edition)
- * Classic 15x15 Ludo board geometry with 52-cell outer track,
- * 5-cell home stretch per player, safe star squares, captures,
- * bonus rolls (on 6, capture, or reaching home), and smart AI.
+ * Six (سيس) Game Engine for Rafeek (2-Player Couple Edition)
+ * Classic 15x15 Ludo board geometry with 3-Dice Cup ("سيس") rules:
+ * - Each turn shakes a Dice Cup containing 3 dice (e.g. [4, 1, 6]).
+ * - Player uses each of the 3 dice one by one in any order they choose.
+ * - A 6 brings a piece out from home base OR moves an active piece 6 steps.
+ * - If at least one of the 3 rolled dice is a 6 (سيس) — or player captures / reaches home —
+ *   the player gets another roll after finishing their 3 dice!
+ * - If none of the 3 dice is a 6 (and no capture/home), turn passes after using the dice.
  */
 
-export type LudoPlayer = 0 | 1; // 0 = Partner 1 (Emerald, bottom-right), 1 = Partner 2 (Gold, top-left)
+export type LudoPlayer = 0 | 1; // 0 = Partner 1 (Berry, bottom-right), 1 = Partner 2 (Sky Blue, top-left)
 export type LudoMode = 'pass_and_play' | 'vs_ai' | 'online';
 export type LudoVariant = 'quick' | 'classic'; // quick = 2 tokens, classic = 4 tokens
 
@@ -27,6 +31,17 @@ export interface LudoGameState {
   variant: LudoVariant;
   tokens: LudoToken[];
   currentTurn: LudoPlayer;
+  /** 3 dice values from the Dice Cup (e.g. [4, 1, 6]) */
+  diceValues: number[];
+  /** Which of the 3 dice have been used in this turn */
+  usedDice: boolean[];
+  /** Currently selected unused die index (0..2) */
+  selectedDieIndex: number | null;
+  /** Whether the current 3-dice roll contained at least one 6 (سيس) */
+  rollHadSix: boolean;
+  /** Whether player earned a bonus roll this turn (had 6, captured, or reached home) */
+  earnedBonusRoll: boolean;
+  /** Legacy compatibility field (currently selected die value) */
   diceValue: number | null;
   hasRolled: boolean;
   consecutiveSixes: number;
@@ -68,8 +83,8 @@ export const MAIN_TRACK_COORDS: [number, number][] = [
 
 /** Starting index on MAIN_TRACK_COORDS for each player */
 export const PLAYER_START_INDEX: Record<LudoPlayer, number> = {
-  0: 26, // Bottom-Right Emerald
-  1: 0,  // Top-Left Gold
+  0: 26, // Bottom-Right Berry
+  1: 0,  // Top-Left Sky Blue
 };
 
 /** Safe star indices on MAIN_TRACK_COORDS (start squares + 8 steps ahead of each start) */
@@ -117,13 +132,12 @@ export const FINISH_COORDS: Record<LudoPlayer, [number, number]> = {
 
 export function createInitialLudoState(
   mode: LudoMode = 'pass_and_play',
-  variant: LudoVariant = 'quick'
+  variant: LudoVariant = 'classic'
 ): LudoGameState {
   const count = variant === 'quick' ? 2 : 4;
   const tokens: LudoToken[] = [];
   for (const player of [0, 1] as LudoPlayer[]) {
     for (let i = 0; i < count; i++) {
-      // In quick mode, start 1 token already on start square for immediate action!
       tokens.push({
         id: i,
         player,
@@ -137,12 +151,58 @@ export function createInitialLudoState(
     variant,
     tokens,
     currentTurn: 0,
+    diceValues: [],
+    usedDice: [],
+    selectedDieIndex: null,
+    rollHadSix: false,
+    earnedBonusRoll: false,
     diceValue: null,
     hasRolled: false,
     consecutiveSixes: 0,
     winner: null,
-    lastEvent: 'ارمِ النرد لبدء المباراة! 🎲',
+    lastEvent: 'ضع يدك على كأس النرد وهزّه لبدء لعبة سيس! 🎲',
   };
+}
+
+/** Normalize remote Supabase match state (backwards-compatible with older 1-die saves) */
+export function normalizeGameState(raw: Partial<LudoGameState>, fallbackMode: LudoMode): LudoGameState {
+  const base = createInitialLudoState(fallbackMode, raw.variant ?? 'classic');
+  const diceValues = Array.isArray(raw.diceValues)
+    ? raw.diceValues
+    : typeof raw.diceValue === 'number'
+      ? [raw.diceValue]
+      : [];
+  const usedDice =
+    Array.isArray(raw.usedDice) && raw.usedDice.length === diceValues.length
+      ? raw.usedDice
+      : diceValues.map(() => false);
+  const selectedDieIndex =
+    typeof raw.selectedDieIndex === 'number' &&
+    raw.selectedDieIndex >= 0 &&
+    raw.selectedDieIndex < diceValues.length &&
+    !usedDice[raw.selectedDieIndex]
+      ? raw.selectedDieIndex
+      : null;
+
+  return {
+    ...base,
+    ...raw,
+    mode: fallbackMode,
+    diceValues,
+    usedDice,
+    selectedDieIndex,
+    rollHadSix: Boolean(raw.rollHadSix ?? diceValues.includes(6)),
+    earnedBonusRoll: Boolean(raw.earnedBonusRoll ?? raw.rollHadSix ?? diceValues.includes(6)),
+    diceValue: selectedDieIndex !== null ? diceValues[selectedDieIndex] : raw.diceValue ?? null,
+  };
+}
+
+export function rollThreeDice(): [number, number, number] {
+  return [
+    Math.floor(Math.random() * 6) + 1,
+    Math.floor(Math.random() * 6) + 1,
+    Math.floor(Math.random() * 6) + 1,
+  ];
 }
 
 export function getGlobalTrackIndex(player: LudoPlayer, progress: number): number | null {
@@ -170,72 +230,130 @@ export function canTokenMove(token: LudoToken, dice: number): boolean {
   return token.progress + dice <= 56;
 }
 
-export function getMovableTokenIds(state: LudoGameState): number[] {
-  if (!state.hasRolled || state.diceValue === null || state.winner !== null) return [];
-  const dice = state.diceValue;
-  return state.tokens
-    .filter((t) => t.player === state.currentTurn && canTokenMove(t, dice))
+export function getMovableTokenIdsForDie(
+  tokens: LudoToken[],
+  player: LudoPlayer,
+  dice: number
+): number[] {
+  return tokens
+    .filter((t) => t.player === player && canTokenMove(t, dice))
     .map((t) => t.id);
 }
 
-export function applyDiceRoll(
+/** Find the best unused die index that has at least one legal move (prefers 6 first so base pieces can exit!) */
+export function findNextPlayableDieIndex(
+  tokens: LudoToken[],
+  player: LudoPlayer,
+  diceValues: number[],
+  usedDice: boolean[]
+): number | null {
+  const playable: number[] = [];
+  for (let i = 0; i < diceValues.length; i++) {
+    if (usedDice[i]) continue;
+    if (getMovableTokenIdsForDie(tokens, player, diceValues[i]).length > 0) {
+      playable.push(i);
+    }
+  }
+  if (playable.length === 0) return null;
+  // Prefer a 6 first so player can exit base and immediately unlock moves for the other 2 dice!
+  const sixIdx = playable.find((i) => diceValues[i] === 6);
+  return sixIdx !== undefined ? sixIdx : playable[0];
+}
+
+export function getMovableTokenIds(state: LudoGameState): number[] {
+  if (
+    !state.hasRolled ||
+    state.selectedDieIndex === null ||
+    state.winner !== null
+  ) {
+    return [];
+  }
+  const dice = state.diceValues[state.selectedDieIndex];
+  if (dice === undefined || state.usedDice[state.selectedDieIndex]) return [];
+  return getMovableTokenIdsForDie(state.tokens, state.currentTurn, dice);
+}
+
+export function selectDieIndex(state: LudoGameState, index: number): LudoGameState {
+  if (
+    !state.hasRolled ||
+    state.winner !== null ||
+    index < 0 ||
+    index >= state.diceValues.length ||
+    state.usedDice[index]
+  ) {
+    return state;
+  }
+  const dice = state.diceValues[index];
+  if (getMovableTokenIdsForDie(state.tokens, state.currentTurn, dice).length === 0) {
+    return state;
+  }
+  return {
+    ...state,
+    selectedDieIndex: index,
+    diceValue: dice,
+  };
+}
+
+export function applyThreeDiceRoll(
   state: LudoGameState,
-  rolledValue: number,
+  rolledValues: [number, number, number],
   playerNames: [string, string]
-): { nextState: LudoGameState; skippedTurn: boolean; tripleSix: boolean } {
+): { nextState: LudoGameState; skippedTurn: boolean } {
   if (state.winner !== null || state.hasRolled) {
-    return { nextState: state, skippedTurn: false, tripleSix: false };
+    return { nextState: state, skippedTurn: false };
   }
 
-  const nextSixes = rolledValue === 6 ? state.consecutiveSixes + 1 : 0;
+  const usedDice = [false, false, false];
+  const rollHadSix = rolledValues.includes(6);
+  const firstPlayable = findNextPlayableDieIndex(
+    state.tokens,
+    state.currentTurn,
+    rolledValues,
+    usedDice
+  );
+  const diceSummary = rolledValues.join(' • ');
 
-  // Classic Ludo Star rule: three 6s in a row forfeits the turn
-  if (nextSixes >= 3) {
-    const nextTurn: LudoPlayer = state.currentTurn === 0 ? 1 : 0;
+  if (firstPlayable === null) {
+    // No legal moves with any of the 3 dice
+    const nextTurn: LudoPlayer = rollHadSix
+      ? state.currentTurn
+      : state.currentTurn === 0
+        ? 1
+        : 0;
     return {
       nextState: {
         ...state,
-        diceValue: rolledValue,
+        diceValues: rolledValues,
+        usedDice: [true, true, true],
+        selectedDieIndex: null,
+        rollHadSix,
+        earnedBonusRoll: rollHadSix,
+        diceValue: null,
         hasRolled: false,
-        consecutiveSixes: 0,
         currentTurn: nextTurn,
-        lastEvent: `ثلاث ستّات متتالية! انتقل الدور إلى ${playerNames[nextTurn]} 🎲`,
+        lastEvent: rollHadSix
+          ? `${playerNames[state.currentTurn]} رمى (${diceSummary}) — ظهر 6 (سيس) لكن لا حركة متاحة، ارمِ مجدداً 🎲`
+          : `${playerNames[state.currentTurn]} رمى (${diceSummary}) — لا توجد حركة متاحة، انتقل الدور لـ ${playerNames[nextTurn]}`,
       },
       skippedTurn: true,
-      tripleSix: true,
-    };
-  }
-
-  const candidateState: LudoGameState = {
-    ...state,
-    diceValue: rolledValue,
-    hasRolled: true,
-    consecutiveSixes: nextSixes,
-  };
-
-  const movable = getMovableTokenIds(candidateState);
-  if (movable.length === 0) {
-    const nextTurn: LudoPlayer = state.currentTurn === 0 ? 1 : 0;
-    return {
-      nextState: {
-        ...candidateState,
-        hasRolled: false,
-        consecutiveSixes: 0,
-        currentTurn: nextTurn,
-        lastEvent: `${playerNames[state.currentTurn]} رمى ${rolledValue} — لا توجد حركة متاحة، الدور لـ ${playerNames[nextTurn]}`,
-      },
-      skippedTurn: true,
-      tripleSix: false,
     };
   }
 
   return {
     nextState: {
-      ...candidateState,
-      lastEvent: `${playerNames[state.currentTurn]} رمى ${rolledValue}! اختر قطعة للتحريك`,
+      ...state,
+      diceValues: rolledValues,
+      usedDice,
+      selectedDieIndex: firstPlayable,
+      rollHadSix,
+      earnedBonusRoll: rollHadSix,
+      diceValue: rolledValues[firstPlayable],
+      hasRolled: true,
+      lastEvent: rollHadSix
+        ? `✨ ${playerNames[state.currentTurn]} رمى (${diceSummary}) — ظهر 6 (سيس)! حرّك قطعك ولك رمية إضافية`
+        : `${playerNames[state.currentTurn]} رمى (${diceSummary}) — اختر النرد وحرّك قطعك`,
     },
     skippedTurn: false,
-    tripleSix: false,
   };
 }
 
@@ -248,16 +366,40 @@ export function applyTokenMove(
   captured: boolean;
   reachedHome: boolean;
   bonusRoll: boolean;
+  turnEnded: boolean;
 } {
-  if (!state.hasRolled || state.diceValue === null || state.winner !== null) {
-    return { nextState: state, captured: false, reachedHome: false, bonusRoll: false };
+  if (!state.hasRolled || state.selectedDieIndex === null || state.winner !== null) {
+    return {
+      nextState: state,
+      captured: false,
+      reachedHome: false,
+      bonusRoll: false,
+      turnEnded: false,
+    };
   }
 
-  const dice = state.diceValue;
+  const dieIdx = state.selectedDieIndex;
+  const dice = state.diceValues[dieIdx];
+  if (dice === undefined || state.usedDice[dieIdx]) {
+    return {
+      nextState: state,
+      captured: false,
+      reachedHome: false,
+      bonusRoll: false,
+      turnEnded: false,
+    };
+  }
+
   const player = state.currentTurn;
   const target = state.tokens.find((t) => t.player === player && t.id === tokenId);
   if (!target || !canTokenMove(target, dice)) {
-    return { nextState: state, captured: false, reachedHome: false, bonusRoll: false };
+    return {
+      nextState: state,
+      captured: false,
+      reachedHome: false,
+      bonusRoll: false,
+      turnEnded: false,
+    };
   }
 
   const nextProgress = target.progress === -1 ? 0 : target.progress + dice;
@@ -268,7 +410,6 @@ export function applyTokenMove(
     if (t.player === player && t.id === tokenId) {
       return { ...t, progress: nextProgress };
     }
-    // Check capture on opponent token if landing on non-safe track square
     if (
       t.player !== player &&
       newGlobalIdx !== null &&
@@ -284,6 +425,9 @@ export function applyTokenMove(
   });
 
   const reachedHome = nextProgress === 56;
+  const nextUsedDice = state.usedDice.map((u, i) => (i === dieIdx ? true : u));
+  const nextEarnedBonus = state.earnedBonusRoll || captured || reachedHome;
+
   const playerTokens = updatedTokens.filter((t) => t.player === player);
   const won = playerTokens.every((t) => t.progress === 56);
 
@@ -292,55 +436,94 @@ export function applyTokenMove(
       nextState: {
         ...state,
         tokens: updatedTokens,
+        usedDice: nextUsedDice,
+        selectedDieIndex: null,
+        diceValue: null,
         hasRolled: false,
         winner: player,
-        lastEvent: `🏆 مبروك! فاز ${playerNames[player]} بالمباراة!`,
+        lastEvent: `🏆 مبروك! فاز ${playerNames[player]} في لعبة سيس!`,
       },
       captured,
       reachedHome,
       bonusRoll: false,
+      turnEnded: true,
     };
   }
 
-  // Bonus roll on rolling 6, capturing opponent, or getting a token home
-  const bonusRoll = dice === 6 || captured || reachedHome;
+  // Check if any remaining unused dice can still be played in this same roll
+  const nextPlayable = findNextPlayableDieIndex(
+    updatedTokens,
+    player,
+    state.diceValues,
+    nextUsedDice
+  );
+
+  if (nextPlayable !== null) {
+    const remainingCount = nextUsedDice.filter((u) => !u).length;
+    let eventMsg = `أحسنت! تبقّى ${remainingCount} نرد — اختر القطعة لتحريك ${state.diceValues[nextPlayable]}`;
+    if (captured) eventMsg = `💥 اقتناص رائع! تبقّى ${remainingCount} نرد في دورك`;
+    else if (reachedHome) eventMsg = `🌟 وصلت قطعة للبيت! تبقّى ${remainingCount} نرد في دورك`;
+
+    return {
+      nextState: {
+        ...state,
+        tokens: updatedTokens,
+        usedDice: nextUsedDice,
+        selectedDieIndex: nextPlayable,
+        diceValue: state.diceValues[nextPlayable],
+        earnedBonusRoll: nextEarnedBonus,
+        hasRolled: true,
+        lastEvent: eventMsg,
+      },
+      captured,
+      reachedHome,
+      bonusRoll: false,
+      turnEnded: false,
+    };
+  }
+
+  // All playable dice from this 3-dice cup roll are finished!
+  const bonusRoll = nextEarnedBonus;
   const nextTurn: LudoPlayer = bonusRoll ? player : player === 0 ? 1 : 0;
 
-  let lastEvent = `تحركت قطعة ${playerNames[player]} — الدور الآن لـ ${playerNames[nextTurn]}`;
+  let lastEvent = `انتهت رمية ${playerNames[player]} — الدور الآن لـ ${playerNames[nextTurn]}`;
   if (captured) {
-    lastEvent = `💥 اقتناص رائع من ${playerNames[player]}! رمية إضافية 🎲`;
+    lastEvent = `💥 اقتناص رائع من ${playerNames[player]}! هزّ الكأس لرمية إضافية 🎲`;
   } else if (reachedHome) {
-    lastEvent = `🌟 وصلت قطعة ${playerNames[player]} إلى البيت! رمية إضافية 🎲`;
-  } else if (dice === 6) {
-    lastEvent = `✨ رمية 6 لـ ${playerNames[player]}! رمية إضافية 🎲`;
+    lastEvent = `🌟 وصلت قطعة ${playerNames[player]} للبيت! هزّ الكأس مجدداً 🎲`;
+  } else if (state.rollHadSix) {
+    lastEvent = `✨ لأن الرمية فيها 6 (سيس) — دورك مجدداً يا ${playerNames[player]} 🎲`;
   }
 
   return {
     nextState: {
       ...state,
       tokens: updatedTokens,
+      usedDice: [true, true, true],
+      selectedDieIndex: null,
+      diceValue: null,
       hasRolled: false,
       currentTurn: nextTurn,
-      consecutiveSixes: bonusRoll ? state.consecutiveSixes : 0,
+      rollHadSix: false,
+      earnedBonusRoll: false,
       lastEvent,
     },
     captured,
     reachedHome,
     bonusRoll,
+    turnEnded: true,
   };
 }
 
 /**
- * Smart AI picker for Player 1 in vs_ai mode:
- * Priority: 1) Capture opponent, 2) Reach Home (56), 3) Leave base on 6,
- * 4) Land on safe star square, 5) Advance furthest token.
+ * Smart AI picker for Player 1 in vs_ai mode across the currently selected die.
  */
 export function chooseBestAiMove(state: LudoGameState): number | null {
   const movable = getMovableTokenIds(state);
-  if (movable.length === 0 || state.diceValue === null) return null;
+  if (movable.length === 0 || state.selectedDieIndex === null) return null;
   if (movable.length === 1) return movable[0];
 
-  const dice = state.diceValue;
+  const dice = state.diceValues[state.selectedDieIndex];
   let bestId = movable[0];
   let bestScore = -Infinity;
 
@@ -349,8 +532,8 @@ export function chooseBestAiMove(state: LudoGameState): number | null {
     const nextProg = token.progress === -1 ? 0 : token.progress + dice;
     let score = nextProg;
 
-    if (nextProg === 56) score += 200; // Finish token
-    if (token.progress === -1 && dice === 6) score += 120; // Bring out of base
+    if (nextProg === 56) score += 200;
+    if (token.progress === -1 && dice === 6) score += 140;
 
     const nextGlobal = getGlobalTrackIndex(1, nextProg);
     if (nextGlobal !== null) {
