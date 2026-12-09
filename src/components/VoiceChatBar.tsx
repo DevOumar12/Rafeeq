@@ -88,8 +88,8 @@ export function VoiceChatBar() {
 
   return (
     <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-3.5 shadow-sm border border-[#E8DCE3] dark:border-[#263241] space-y-2.5">
-      {/* Hidden audio element for partner's voice stream */}
-      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      {/* Audio element for partner's voice stream (sr-only avoids display:none suppression on mobile Safari) */}
+      <audio ref={remoteAudioRef} autoPlay playsInline className="sr-only" />
 
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">

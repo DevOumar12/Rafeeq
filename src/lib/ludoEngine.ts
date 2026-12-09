@@ -72,6 +72,20 @@ export interface LudoGameState {
   avatars?: [PlayerAvatarConfig, PlayerAvatarConfig];
   /** Monotonic timestamp/version for reliable real-time sync ordering */
   syncVersion?: number;
+  /** 6-character invite code for joining this online room via WhatsApp */
+  roomCode?: string | null;
+  /** User ID of the spouse who created the room invite */
+  roomHostId?: string | null;
+}
+
+const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateRoomCode(length = 6): string {
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
+  }
+  return code;
 }
 
 /**

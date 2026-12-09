@@ -267,6 +267,56 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
     });
   };
 
+  const fetchCloudCoupleAndPartner = async (
+    authUserId: string,
+    coupleId: string | null
+  ): Promise<{ coupleInfo: CoupleInfo | null; partnerProfile: UserProfile | null }> => {
+    if (!supabase || !coupleId) {
+      return { coupleInfo: null, partnerProfile: null };
+    }
+
+    const { data: cRow } = await supabase
+      .from('couples')
+      .select('id, invite_code, partner_1_id, partner_2_id, invite_expires_at, created_at')
+      .eq('id', coupleId)
+      .maybeSingle();
+
+    if (!cRow) {
+      return { coupleInfo: null, partnerProfile: null };
+    }
+
+    const coupleInfo: CoupleInfo = {
+      id: cRow.id,
+      inviteCode: cRow.invite_code,
+      partner1Id: cRow.partner_1_id,
+      partner2Id: cRow.partner_2_id,
+      inviteExpiresAt: cRow.invite_expires_at,
+      createdAt: cRow.created_at,
+    };
+
+    const partnerId =
+      cRow.partner_1_id === authUserId ? cRow.partner_2_id : cRow.partner_1_id;
+    let partnerProfile: UserProfile | null = null;
+
+    if (partnerId) {
+      const { data: pRow } = await supabase
+        .from('users')
+        .select('id, full_name, email, couple_id')
+        .eq('id', partnerId)
+        .maybeSingle();
+      if (pRow) {
+        partnerProfile = {
+          id: pRow.id,
+          fullName: pRow.full_name,
+          email: pRow.email,
+          coupleId: pRow.couple_id,
+        };
+      }
+    }
+
+    return { coupleInfo, partnerProfile };
+  };
+
   const subscribeSupabaseRealtime = (coupleId: string) => {
     const client = supabase;
     if (!client) return;
@@ -277,6 +327,22 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
 
     const channel = client
       .channel(`rafeek-couple-${coupleId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` },
+        async () => {
+          const currentUser = get().user;
+          if (!currentUser) return;
+          const { coupleInfo, partnerProfile } = await fetchCloudCoupleAndPartner(
+            currentUser.id,
+            coupleId
+          );
+          if (coupleInfo) {
+            set({ couple: coupleInfo, partner: partnerProfile });
+            await persistSnapshot();
+          }
+        }
+      )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'daily_logs' },
@@ -400,13 +466,17 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       }
 
       if (saved?.user) {
+        const cachedIsDemo = Boolean(saved.isDemoMode ?? !isSupabaseConfigured);
+        const cachedUser = saved.user as UserProfile;
+        const cachedCouple = (saved.couple as CoupleInfo | null) ?? null;
+
         set({
           initialized: true,
           theme,
-          isDemoMode: Boolean(saved.isDemoMode ?? !isSupabaseConfigured),
-          user: saved.user as UserProfile,
+          isDemoMode: cachedIsDemo,
+          user: cachedUser,
           partner: (saved.partner as UserProfile | null) ?? null,
-          couple: (saved.couple as CoupleInfo | null) ?? null,
+          couple: cachedCouple,
           habits: (saved.habits as Habit[]) ?? [],
           dailyLogs: (saved.dailyLogs as DailyLog[]) ?? [],
           cheers: (saved.cheers as CheerMessage[]) ?? [],
@@ -417,9 +487,47 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
           pendingSyncCount: queue.length,
         });
 
-        const couple = saved.couple as CoupleInfo | null;
-        if (supabase && !saved.isDemoMode && couple?.id) {
-          subscribeSupabaseRealtime(couple.id);
+        if (supabase && !cachedIsDemo) {
+          if (cachedCouple?.id) {
+            subscribeSupabaseRealtime(cachedCouple.id);
+          }
+
+          // Background cloud refresh: heals stale/placeholder couple.partner1Id or missing partner profile
+          void (async () => {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const authUser = sessionData.session?.user;
+            if (!authUser) return;
+
+            const { data: uRow } = await supabase
+              .from('users')
+              .select('id, full_name, email, couple_id')
+              .eq('id', authUser.id)
+              .maybeSingle();
+
+            const liveCoupleId = uRow?.couple_id ?? cachedCouple?.id ?? null;
+            const refreshedUser: UserProfile = {
+              id: authUser.id,
+              fullName: uRow?.full_name || cachedUser.fullName,
+              email: uRow?.email || authUser.email || cachedUser.email,
+              coupleId: liveCoupleId,
+            };
+
+            const { coupleInfo, partnerProfile } = await fetchCloudCoupleAndPartner(
+              authUser.id,
+              liveCoupleId
+            );
+
+            set({
+              user: refreshedUser,
+              couple: coupleInfo ?? get().couple,
+              partner: partnerProfile ?? get().partner,
+            });
+
+            if (coupleInfo?.id && coupleInfo.id !== cachedCouple?.id) {
+              subscribeSupabaseRealtime(coupleInfo.id);
+            }
+            await persistSnapshot();
+          })();
         }
         return;
       }
@@ -463,46 +571,13 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
             coupleId,
           };
 
-          let coupleInfo: CoupleInfo | null = null;
-          let partnerProfile: UserProfile | null = null;
+          const { coupleInfo, partnerProfile } = await fetchCloudCoupleAndPartner(
+            authUser.id,
+            coupleId
+          );
 
-          if (coupleId) {
-            const { data: cRow } = await supabase
-              .from('couples')
-              .select('id, invite_code, partner_1_id, partner_2_id, invite_expires_at, created_at')
-              .eq('id', coupleId)
-              .maybeSingle();
-
-            if (cRow) {
-              coupleInfo = {
-                id: cRow.id,
-                inviteCode: cRow.invite_code,
-                partner1Id: cRow.partner_1_id,
-                partner2Id: cRow.partner_2_id,
-                inviteExpiresAt: cRow.invite_expires_at,
-                createdAt: cRow.created_at,
-              };
-
-              const partnerId =
-                cRow.partner_1_id === authUser.id ? cRow.partner_2_id : cRow.partner_1_id;
-              if (partnerId) {
-                const { data: pRow } = await supabase
-                  .from('users')
-                  .select('id, full_name, email, couple_id')
-                  .eq('id', partnerId)
-                  .maybeSingle();
-                if (pRow) {
-                  partnerProfile = {
-                    id: pRow.id,
-                    fullName: pRow.full_name,
-                    email: pRow.email,
-                    coupleId: pRow.couple_id,
-                  };
-                }
-              }
-
-              subscribeSupabaseRealtime(cRow.id);
-            }
+          if (coupleInfo?.id) {
+            subscribeSupabaseRealtime(coupleInfo.id);
           }
 
           set({
@@ -628,14 +703,38 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error || !data.user) return error?.message ?? 'تعذر تسجيل الدخول.';
 
+      const { data: existingUser } = await supabase
+        .from('users')
+        .select('id, full_name, email, couple_id')
+        .eq('id', data.user.id)
+        .maybeSingle();
+
+      const coupleId = existingUser?.couple_id ?? null;
       const profile: UserProfile = {
         id: data.user.id,
-        fullName: (data.user.user_metadata?.full_name as string) || email.split('@')[0],
-        email: data.user.email ?? email,
-        coupleId: null,
+        fullName:
+          existingUser?.full_name ||
+          (data.user.user_metadata?.full_name as string) ||
+          email.split('@')[0],
+        email: existingUser?.email || data.user.email || email,
+        coupleId,
       };
 
-      set({ isDemoMode: false, user: profile });
+      const { coupleInfo, partnerProfile } = await fetchCloudCoupleAndPartner(
+        data.user.id,
+        coupleId
+      );
+
+      set({
+        isDemoMode: false,
+        user: profile,
+        couple: coupleInfo,
+        partner: partnerProfile,
+      });
+
+      if (coupleInfo?.id) {
+        subscribeSupabaseRealtime(coupleInfo.id);
+      }
       await persistSnapshot();
       return null;
     },
@@ -759,13 +858,18 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
           return error?.message ?? 'رمز الدعوة غير صالح أو منتهي الصلاحية.';
         }
         const coupleId = String(data);
+        const { coupleInfo, partnerProfile } = await fetchCloudCoupleAndPartner(
+          user.id,
+          coupleId
+        );
         const habits = buildDefaultHabits(coupleId, user.id);
         set({
           user: { ...user, coupleId },
-          couple: {
+          partner: partnerProfile,
+          couple: coupleInfo ?? {
             id: coupleId,
             inviteCode: code,
-            partner1Id: 'partner',
+            partner1Id: partnerProfile?.id ?? user.id,
             partner2Id: user.id,
             inviteExpiresAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
@@ -774,6 +878,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
         });
         subscribeSupabaseRealtime(coupleId);
         await persistSnapshot();
+        get().showToast('تم الربط بنجاح! مرحباً بكما في مساحتكما الخاصة 🌿', 'success');
         return null;
       }
 

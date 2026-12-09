@@ -46,6 +46,21 @@ export function App() {
   useEffect(() => {
     void initialize();
 
+    // Detect WhatsApp game invite deep link (?joinGame=XXXXXX)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const joinCode = params.get('joinGame')?.trim().toUpperCase();
+      if (joinCode && joinCode.length >= 4) {
+        sessionStorage.setItem('rafeek_pending_join_code', joinCode);
+        setActiveTab('games');
+        params.delete('joinGame');
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     window.addEventListener('online', onOnline);
@@ -55,7 +70,7 @@ export function App() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [initialize, setOnline]);
+  }, [initialize, setOnline, setActiveTab]);
 
   if (!initialized) {
     return (

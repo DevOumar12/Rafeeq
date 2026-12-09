@@ -4,10 +4,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Crown,
   Dices,
   Gamepad2,
   Globe,
+  KeyRound,
   Lock,
   MessageCircleHeart,
   Mic,
@@ -15,6 +17,7 @@ import {
   PhoneOff,
   Play,
   Settings,
+  Share2,
   Sparkles,
   Star,
   Trophy,
@@ -31,6 +34,7 @@ import {
   chooseBestAiMove,
   createInitialLudoState,
   DEFAULT_AVATARS,
+  generateRoomCode,
   getMovableTokenIds,
   getMovableTokenIdsForDie,
   getTokenCoords,
@@ -231,11 +235,34 @@ export function GamesView() {
   const [partnerOnline, setPartnerOnline] = useState(false);
   const [syncingOnline, setSyncingOnline] = useState(false);
 
+  // WhatsApp Room Invite Code state
+  const [createdRoomCode, setCreatedRoomCode] = useState<string | null>(null);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [joinCodeError, setJoinCodeError] = useState<string | null>(null);
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
+
+  // Pick up pending WhatsApp deep-link join code (?joinGame=XXXXXX)
+  useEffect(() => {
+    try {
+      const pending = sessionStorage.getItem('rafeek_pending_join_code');
+      if (pending) {
+        sessionStorage.removeItem('rafeek_pending_join_code');
+        setJoinCodeInput(pending);
+        setSelectedMode('online');
+        setScreen('lobby');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Integrated Voice Chat (WebRTC Mic right beside Avatar!)
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [localSpeaking, setLocalSpeaking] = useState(false);
   const [remoteSpeaking, setRemoteSpeaking] = useState(false);
   const [partnerMuted, setPartnerMuted] = useState(false);
@@ -280,7 +307,20 @@ export function GamesView() {
     if (!user || !couple) return;
     triggerHaptic(16);
     setVoiceError(null);
+    setAudioBlocked(false);
     setIsMuted(false);
+
+    // Clean up any existing session before starting a new one
+    if (voiceSessionRef.current) {
+      voiceSessionRef.current.stop();
+      voiceSessionRef.current = null;
+    }
+
+    // Prime remote <audio> element inside user gesture for mobile Safari/Chrome autoplay policies
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = speakerMuted;
+      remoteAudioRef.current.volume = 1;
+    }
 
     const session = new CoupleVoiceSession({
       coupleId: couple.id,
@@ -292,11 +332,18 @@ export function GamesView() {
           if (err !== undefined) setVoiceError(err);
         },
         onRemoteStream: (stream) => {
-          if (remoteAudioRef.current) {
-            remoteAudioRef.current.srcObject = stream;
-            if (stream) {
-              void remoteAudioRef.current.play().catch(() => {});
-            }
+          const audioEl = remoteAudioRef.current;
+          if (!audioEl) return;
+          audioEl.srcObject = stream;
+          if (stream) {
+            audioEl.muted = speakerMuted;
+            audioEl.volume = 1;
+            void audioEl
+              .play()
+              .then(() => setAudioBlocked(false))
+              .catch(() => setAudioBlocked(true));
+          } else {
+            setAudioBlocked(false);
           }
         },
         onLocalSpeaking: setLocalSpeaking,
@@ -308,6 +355,18 @@ export function GamesView() {
     await session.start(canUseCloudRealtime);
   };
 
+  const handleUnlockAudio = () => {
+    const audioEl = remoteAudioRef.current;
+    if (!audioEl) return;
+    setSpeakerMuted(false);
+    audioEl.muted = false;
+    audioEl.volume = 1;
+    void audioEl
+      .play()
+      .then(() => setAudioBlocked(false))
+      .catch(() => setAudioBlocked(true));
+  };
+
   const handleLeaveVoice = () => {
     triggerHaptic(14);
     voiceSessionRef.current?.stop();
@@ -315,6 +374,7 @@ export function GamesView() {
     setVoiceStatus('idle');
     setIsMuted(false);
     setPartnerMuted(false);
+    setAudioBlocked(false);
   };
 
   const handleToggleMute = () => {
@@ -388,7 +448,7 @@ export function GamesView() {
   const pushOnlineState = useCallback(
     async (nextState: LudoGameState) => {
       if (nextState.mode !== 'online' || !canUseCloudRealtime || !couple || !user) return;
-      const version = Math.max(Date.now(), lastSyncVersionRef.current + 1);
+      const version = Math.max((nextState.syncVersion ?? 0) + 1, lastSyncVersionRef.current + 1);
       lastSyncVersionRef.current = version;
       const stamped: LudoGameState = { ...nextState, syncVersion: version };
 
@@ -396,8 +456,18 @@ export function GamesView() {
       realtimeConnRef.current?.broadcastState(stamped, user.id);
 
       // 2. Durable DB persistence in Supabase ludo_matches
-      const p0 = couple.partner1Id;
-      const p1 = couple.partner2Id ?? partner?.id ?? user.id;
+      const isUuid = (val: string | null | undefined): val is string =>
+        Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+      const p0 = isUuid(couple.partner1Id)
+        ? couple.partner1Id
+        : isUuid(partner?.id)
+          ? partner.id
+          : user.id;
+      const p1 = isUuid(couple.partner2Id)
+        ? couple.partner2Id
+        : isUuid(partner?.id)
+          ? partner.id
+          : user.id;
       await upsertOnlineLudoMatch({
         coupleId: couple.id,
         player0Id: p0,
@@ -408,6 +478,9 @@ export function GamesView() {
     },
     [canUseCloudRealtime, couple, user, partner?.id]
   );
+
+  const pushOnlineStateRef = useRef(pushOnlineState);
+  pushOnlineStateRef.current = pushOnlineState;
 
   const handleChangeMyAvatar = (next: PlayerAvatarConfig) => {
     setMyAvatar(next);
@@ -492,13 +565,25 @@ export function GamesView() {
         const rowVersion = normalized.syncVersion ?? 0;
         if (rowVersion >= lastSyncVersionRef.current) {
           lastSyncVersionRef.current = rowVersion;
-          const nextAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = normalized.avatars
+          const currentAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = normalized.avatars
             ? ([...normalized.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig])
             : ([...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig]);
-          nextAvatars[myOnlineSeat] = myAvatarRef.current;
-          const withMyAvatar = { ...normalized, avatars: nextAvatars };
-          setGame(withMyAvatar);
-          void pushOnlineState(withMyAvatar);
+          const myCurr = currentAvatars[myOnlineSeat];
+          const myDesired = myAvatarRef.current;
+          const avatarChanged =
+            !myCurr ||
+            myCurr.emoji !== myDesired.emoji ||
+            myCurr.shape !== myDesired.shape ||
+            myCurr.color !== myDesired.color;
+
+          if (avatarChanged) {
+            currentAvatars[myOnlineSeat] = myDesired;
+            const withMyAvatar = { ...normalized, avatars: currentAvatars };
+            setGame(withMyAvatar);
+            void pushOnlineStateRef.current(withMyAvatar);
+          } else {
+            setGame(normalized);
+          }
         }
       } else {
         const fresh = createInitialLudoState('online', selectedVariant);
@@ -509,7 +594,7 @@ export function GamesView() {
         initAvatars[myOnlineSeat] = myAvatarRef.current;
         const withAvatars = { ...fresh, avatars: initAvatars };
         setGame(withAvatars);
-        void pushOnlineState(withAvatars);
+        void pushOnlineStateRef.current(withAvatars);
       }
     });
 
@@ -526,7 +611,6 @@ export function GamesView() {
     user?.id,
     myOnlineSeat,
     selectedVariant,
-    pushOnlineState,
   ]);
 
   const movableIds = useMemo(() => getMovableTokenIds(game), [game]);
@@ -695,6 +779,101 @@ export function GamesView() {
     if (mode === 'online') {
       void pushOnlineState(withAvatars);
     }
+  };
+
+  const handleCreateRoomInvite = async () => {
+    if (!canUseCloudRealtime || !couple || !user) return;
+    triggerHaptic(16);
+    setRoomBusy(true);
+    setJoinCodeError(null);
+
+    const code = generateRoomCode(6);
+    const fresh = createInitialLudoState('online', selectedVariant);
+    const initAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = [...DEFAULT_AVATARS] as [
+      PlayerAvatarConfig,
+      PlayerAvatarConfig,
+    ];
+    initAvatars[myOnlineSeat] = myAvatar;
+    const withRoom: LudoGameState = {
+      ...fresh,
+      avatars: initAvatars,
+      roomCode: code,
+      roomHostId: user.id,
+    };
+
+    lastSyncVersionRef.current = 0;
+    setGame(withRoom);
+    setCreatedRoomCode(code);
+    await pushOnlineState(withRoom);
+    setRoomBusy(false);
+    showToast(`تم إنشاء كود الغرفة: ${code} — أرسله عبر واتساب 💬`, 'success');
+  };
+
+  const handleCopyRoomCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCodeCopied(true);
+      triggerHaptic(10);
+      setTimeout(() => setCodeCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleShareWhatsApp = (code: string) => {
+    triggerHaptic(14);
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const joinLink = origin ? `${origin}/?joinGame=${encodeURIComponent(code)}` : '';
+    const text = [
+      `🎲 تعال نلعب Six (سيس) معاً في تطبيق رفيق!`,
+      `كود الغرفة: ${code}`,
+      joinLink ? `رابط الدخول السريع: ${joinLink}` : '',
+      `أدخل الكود في قسم الألعاب للانضمام فوراً 💛`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleJoinByRoomCode = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleaned = joinCodeInput.trim().toUpperCase();
+    if (cleaned.length < 4) {
+      setJoinCodeError('الرجاء إدخال كود الغرفة المكون من 6 خانات.');
+      return;
+    }
+    if (!canUseCloudRealtime || !couple || !user) {
+      setJoinCodeError('تأكد من الاتصال بالإنترنت وربط حسابك مع شريكك.');
+      return;
+    }
+
+    triggerHaptic(16);
+    setRoomBusy(true);
+    setJoinCodeError(null);
+
+    const row = await fetchOnlineLudoMatch(couple.id);
+    const activeCode = row?.state?.roomCode?.trim().toUpperCase();
+
+    if (!row?.state || !activeCode) {
+      setRoomBusy(false);
+      setJoinCodeError('لا توجد غرفة نشطة حالياً — اطلب من شريكك إنشاء كود غرفة جديد.');
+      return;
+    }
+
+    if (activeCode !== cleaned) {
+      setRoomBusy(false);
+      setJoinCodeError('كود الغرفة غير صحيح — تأكد من الكود المرسل من شريكك.');
+      return;
+    }
+
+    const normalized = normalizeGameState(row.state, 'online');
+    lastSyncVersionRef.current = normalized.syncVersion ?? 0;
+    setGame(normalized);
+    setCreatedRoomCode(activeCode);
+    setRoomBusy(false);
+    setScreen('playing');
+    showToast('تم الانضمام للغرفة بنجاح 🎲 بالتوفيق!', 'success');
   };
 
   // Board lookup maps
@@ -970,6 +1149,136 @@ export function GamesView() {
           </div>
         </div>
 
+        {/* Step 3: Online Room Invite Code via WhatsApp (only in online mode) */}
+        {selectedMode === 'online' && canUseCloudRealtime && (
+          <div className="space-y-3 rounded-2xl p-4 bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-[#25D366]/15 text-[#1CA64C] dark:text-[#4ADE80] flex items-center justify-center shrink-0">
+                  <Share2 className="w-4 h-4" />
+                </span>
+                <div>
+                  <p className="text-xs font-bold text-[#1C252C] dark:text-white">
+                    دعوة لعب بكود عبر واتساب
+                  </p>
+                  <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
+                    أنشئ كود غرفة وأرسله لشريكك أو أدخل الكود الذي وصلك
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Create Room & Share via WhatsApp */}
+            {createdRoomCode ? (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between gap-2 bg-[#FAF7F9] dark:bg-[#0F1423] border border-dashed border-[#A2185B] rounded-xl px-4 py-2.5">
+                  <div>
+                    <p className="text-[10px] text-[#5C6B73] dark:text-[#8E9BB5]">كود الغرفة</p>
+                    <span className="text-xl font-bold tracking-[0.22em] text-[#A2185B] dark:text-[#F279B2] select-all">
+                      {createdRoomCode}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRoomCode(createdRoomCode)}
+                      className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[#1C252C] dark:text-white flex items-center justify-center"
+                      aria-label="نسخ كود الغرفة"
+                      title="نسخ الكود"
+                    >
+                      {codeCopied ? (
+                        <Check className="w-4 h-4 text-[#34C759]" />
+                      ) : (
+                        <Copy className="w-4 h-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp(createdRoomCode)}
+                      className="min-h-[40px] px-3 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>واتساب</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(16);
+                      setScreen('playing');
+                    }}
+                    className="min-h-[44px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    <span>دخول الغرفة الآن</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={roomBusy}
+                    onClick={() => void handleCreateRoomInvite()}
+                    className="min-h-[44px] rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] transition"
+                  >
+                    كود جديد
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={roomBusy}
+                onClick={() => void handleCreateRoomInvite()}
+                className="w-full min-h-[46px] rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>{roomBusy ? 'جاري إنشاء الغرفة...' : 'إنشاء كود دعوة وإرساله عبر واتساب'}</span>
+              </button>
+            )}
+
+            {/* Divider */}
+            <div className="flex items-center gap-2 py-0.5">
+              <span className="h-px flex-1 bg-[#E8DCE3] dark:bg-[#232D47]" />
+              <span className="text-[10px] font-bold text-[#8E9BB5]">أو</span>
+              <span className="h-px flex-1 bg-[#E8DCE3] dark:bg-[#232D47]" />
+            </div>
+
+            {/* Join by Partner's Code */}
+            <form onSubmit={(e) => void handleJoinByRoomCode(e)} className="space-y-2">
+              <label className="text-[11px] font-bold text-[#5C6B73] dark:text-[#96A2BC] flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-[#2DAAE1]" />
+                <span>لديك كود دعوة من شريكك؟</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={8}
+                  value={joinCodeInput}
+                  onChange={(e) => {
+                    setJoinCodeInput(e.target.value.toUpperCase());
+                    if (joinCodeError) setJoinCodeError(null);
+                  }}
+                  placeholder="أدخل الكود (مثال: K7M4P9)"
+                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#2C3757] text-center text-sm font-bold tracking-[0.18em] uppercase focus:outline-none focus:border-[#2DAAE1]"
+                />
+                <button
+                  type="submit"
+                  disabled={roomBusy || joinCodeInput.trim().length < 4}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2DAAE1] hover:bg-[#2292C4] disabled:opacity-50 text-white text-xs font-bold shrink-0 transition"
+                >
+                  انضمام
+                </button>
+              </div>
+              {joinCodeError && (
+                <p className="text-[11px] text-[#B55447] dark:text-[#F09A8E] bg-[#B55447]/10 px-3 py-2 rounded-xl">
+                  {joinCodeError}
+                </p>
+              )}
+            </form>
+          </div>
+        )}
+
         {/* Start Match CTA */}
         <button
           type="button"
@@ -980,7 +1289,7 @@ export function GamesView() {
           className="w-full min-h-[54px] rounded-2xl bg-gradient-to-l from-[#A2185B] to-[#87134B] hover:opacity-95 text-white text-base font-bold shadow-lg shadow-[#A2185B]/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
         >
           <Play className="w-5 h-5 fill-current" />
-          <span>ابدأ المباراة الآن</span>
+          <span>{selectedMode === 'online' ? 'دخول مباشر للمباراة' : 'ابدأ المباراة الآن'}</span>
         </button>
 
         <SixGameSettingsModal
@@ -1004,8 +1313,8 @@ export function GamesView() {
 
   return (
     <div className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#FAF7F9] dark:bg-[#0F1423]">
-      {/* Hidden audio element for partner's WebRTC voice */}
-      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+      {/* Audio element for partner's WebRTC voice (sr-only avoids display:none suppression on mobile Safari) */}
+      <audio ref={remoteAudioRef} autoPlay playsInline className="sr-only" />
 
       <div className="h-full max-w-lg mx-auto flex flex-col justify-between px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] gap-1.5">
         {/* 1. Ultra-Slim Top Arena Bar */}
@@ -1080,6 +1389,39 @@ export function GamesView() {
                 {msg}
               </button>
             ))}
+          </div>
+        )}
+
+        {/* Compact Waiting-Room Invite Pill (auto-hides once partner joins!) */}
+        {game.mode === 'online' && !partnerOnline && game.roomCode && (
+          <div className="shrink-0 rounded-xl px-3 py-1.5 bg-[#25D366]/12 border border-[#25D366]/35 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[10px] font-semibold text-[#5C6B73] dark:text-[#96A2BC] shrink-0">
+                كود الغرفة:
+              </span>
+              <span className="text-xs font-bold tracking-[0.18em] text-[#1C252C] dark:text-white select-all">
+                {game.roomCode}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleCopyRoomCode(game.roomCode!)}
+                className="h-7 px-2 rounded-lg bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[10px] font-bold inline-flex items-center gap-1"
+                aria-label="نسخ كود الغرفة"
+              >
+                {codeCopied ? <Check className="w-3 h-3 text-[#34C759]" /> : <Copy className="w-3 h-3" />}
+                <span>{codeCopied ? 'تم' : 'نسخ'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleShareWhatsApp(game.roomCode!)}
+                className="h-7 px-2.5 rounded-lg bg-[#25D366] text-white text-[10px] font-bold inline-flex items-center gap-1"
+              >
+                <Share2 className="w-3 h-3" />
+                <span>واتساب</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -1370,9 +1712,22 @@ export function GamesView() {
                   : voiceActive
                     ? isMuted
                       ? ' • مكتوم'
-                      : ' • المايك مفتوح 🎙️'
+                      : voiceStatus === 'connected'
+                        ? ' • متصل صوتياً 🟢'
+                        : voiceStatus === 'local_preview'
+                          ? ' • معاينة محلية'
+                          : ' • بانتظار صوت الشريك...'
                     : ''}
               </p>
+              {audioBlocked && voiceActive && (
+                <button
+                  type="button"
+                  onClick={handleUnlockAudio}
+                  className="mt-0.5 text-[10px] font-bold text-[#A2185B] dark:text-[#F279B2] underline"
+                >
+                  اضغط لتشغيل صوت الشريك 🔊
+                </button>
+              )}
             </div>
           </div>
 

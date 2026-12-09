@@ -71,6 +71,7 @@ export function subscribeOnlineLudoMatch(params: {
   }
 
   let isSubscribed = false;
+  let pendingBroadcast: { state: LudoGameState; updatedBy: string } | null = null;
 
   const channel: RealtimeChannel = client.channel(`rafeek-ludo-${params.coupleId}`, {
     config: {
@@ -119,6 +120,15 @@ export function subscribeOnlineLudoMatch(params: {
           user_id: params.userId,
           online_at: new Date().toISOString(),
         });
+        if (pendingBroadcast) {
+          const queued = pendingBroadcast;
+          pendingBroadcast = null;
+          void channel.send({
+            type: 'broadcast',
+            event: 'six_state',
+            payload: queued,
+          });
+        }
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
         isSubscribed = false;
         params.onStatusChange?.(false);
@@ -127,7 +137,10 @@ export function subscribeOnlineLudoMatch(params: {
 
   return {
     broadcastState: (state: LudoGameState, updatedBy: string) => {
-      if (!isSubscribed) return;
+      if (!isSubscribed) {
+        pendingBroadcast = { state, updatedBy };
+        return;
+      }
       void channel.send({
         type: 'broadcast',
         event: 'six_state',
@@ -136,6 +149,7 @@ export function subscribeOnlineLudoMatch(params: {
     },
     unsubscribe: () => {
       isSubscribed = false;
+      pendingBroadcast = null;
       void client.removeChannel(channel);
     },
   };
