@@ -1,0 +1,217 @@
+import { useEffect, useState } from 'react';
+import {
+  BookHeart,
+  CalendarCheck2,
+  CircleDot,
+  Gamepad2,
+  RefreshCw,
+  Settings,
+  Target,
+  WifiOff,
+} from 'lucide-react';
+import { AdhkarView } from './components/AdhkarView';
+import { AuthScreen } from './components/AuthScreen';
+import { CheerModal } from './components/CheerModal';
+import { GamesView } from './components/GamesView';
+import { HabitsView } from './components/HabitsView';
+import { PairingScreen } from './components/PairingScreen';
+import { SettingsModal } from './components/SettingsModal';
+import { TasbihView } from './components/TasbihView';
+import { TodayView } from './components/TodayView';
+import { useRafeekStore } from './store/useRafeekStore';
+import type { AdhkarGroupId, TabId } from './types';
+
+export function App() {
+  const {
+    initialized,
+    initialize,
+    user,
+    couple,
+    activeTab,
+    setActiveTab,
+    isOnline,
+    setOnline,
+    pendingSyncCount,
+    flushSyncQueue,
+    toast,
+    showToast,
+  } = useRafeekStore();
+
+  const [cheerOpen, setCheerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adhkarGroup, setAdhkarGroup] = useState<AdhkarGroupId>('morning');
+
+  useEffect(() => {
+    void initialize();
+
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [initialize, setOnline]);
+
+  if (!initialized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="inline-flex items-center justify-center dark:bg-[#F7F5F0]/95 dark:px-4 dark:py-2 dark:rounded-2xl animate-pulse">
+            <img src="/logo.png" alt="رفيق" className="h-14 w-auto object-contain" />
+          </div>
+          <p className="text-sm font-semibold text-[#5C6B73] dark:text-[#9BA8B4]">
+            جاري تهيئة رفيق...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen />;
+  }
+
+  if (!couple || !couple.partner2Id) {
+    return <PairingScreen />;
+  }
+
+  const handleJumpToAdhkar = (group: AdhkarGroupId) => {
+    setAdhkarGroup(group);
+    setActiveTab('adhkar');
+  };
+
+  const navItems: { id: TabId; label: string; icon: typeof CalendarCheck2 }[] = [
+    { id: 'today', label: 'اليوم', icon: CalendarCheck2 },
+    { id: 'adhkar', label: 'الأذكار', icon: BookHeart },
+    { id: 'tasbih', label: 'المسبحة', icon: CircleDot },
+    { id: 'habits', label: 'عاداتنا', icon: Target },
+    { id: 'games', label: 'الألعاب', icon: Gamepad2 },
+  ];
+
+  return (
+    <div className="min-h-screen max-w-lg mx-auto flex flex-col">
+      {/* Top Bar (SRS 6.1.1 Wireframe) */}
+      <header className="sticky top-0 z-30 bg-[#F7F5F0]/90 dark:bg-[#121820]/90 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#E5E0D5]/70 dark:border-[#263241]/70">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="shrink-0 dark:bg-[#F7F5F0]/95 dark:px-1.5 dark:py-1 dark:rounded-xl">
+              <img
+                src="/logo.png"
+                alt="شعار رفيق"
+                className="h-8 w-auto object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold truncate">السلام عليكم، {user.fullName}</h1>
+              <p className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4] truncate">
+                خطوة يومية نحو العادة الراسخة
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {!isOnline && (
+              <span className="px-2.5 py-1 rounded-full bg-[#D4A373]/20 text-[#8A5A2B] dark:text-[#E6BE94] text-[11px] font-bold inline-flex items-center gap-1">
+                <WifiOff className="w-3.5 h-3.5" />
+                <span>دون إنترنت</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                void flushSyncQueue();
+                showToast('البيانات محدّثة ✨', 'info');
+              }}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E5E0D5] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4] relative"
+              aria-label="تحديث ومزامنة"
+            >
+              <RefreshCw className="w-4 h-4" />
+              {pendingSyncCount > 0 && (
+                <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-[#D4A373] text-[10px] font-bold text-[#1C252C] flex items-center justify-center">
+                  {pendingSyncCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E5E0D5] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4]"
+              aria-label="الإعدادات"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 px-4 pt-4 pb-28">
+        {activeTab === 'today' && (
+          <TodayView
+            onOpenCheerModal={() => setCheerOpen(true)}
+            onJumpToAdhkar={handleJumpToAdhkar}
+          />
+        )}
+        {activeTab === 'adhkar' && <AdhkarView initialGroup={adhkarGroup} />}
+        {activeTab === 'tasbih' && <TasbihView />}
+        {activeTab === 'habits' && <HabitsView />}
+        {activeTab === 'games' && <GamesView />}
+      </main>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-md pointer-events-none">
+          <div
+            className={`px-4 py-3 rounded-2xl shadow-lg text-xs font-bold text-center ${
+              toast.tone === 'warm'
+                ? 'bg-[#D4A373] text-[#1C252C]'
+                : toast.tone === 'info'
+                  ? 'bg-[#1C252C] text-white dark:bg-[#263241]'
+                  : 'bg-[#2E7D6B] text-white'
+            }`}
+          >
+            {toast.text}
+          </div>
+        </div>
+      )}
+
+      {/* Fixed Bottom Navigation Bar (SRS 6.1.1 & 9.1) */}
+      <nav
+        aria-label="التنقل الرئيسي"
+        className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#1B2430]/95 backdrop-blur-md border-t border-[#E5E0D5] dark:border-[#263241] pb-safe"
+      >
+        <div className="max-w-lg mx-auto grid grid-cols-5 px-1.5 pt-2">
+          {navItems.map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 transition ${
+                  active
+                    ? 'text-[#2E7D6B] dark:text-[#7CD4BE] font-bold'
+                    : 'text-[#6C7A82] dark:text-[#8E9BA8]'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : ''}`} />
+                <span className="text-[11px]">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Modals */}
+      <CheerModal open={cheerOpen} onClose={() => setCheerOpen(false)} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    </div>
+  );
+}
+
+export default App;
