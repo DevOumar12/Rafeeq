@@ -2,7 +2,7 @@ export type HabitCategory = 'worship' | 'health' | 'learning' | 'personal';
 
 export type AdhkarGroupId = 'morning' | 'evening' | 'sleep';
 
-export type TabId = 'today' | 'adhkar' | 'tasbih' | 'habits' | 'games';
+export type TabId = 'today' | 'adhkar' | 'mushaf' | 'tasbih' | 'habits' | 'games';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 

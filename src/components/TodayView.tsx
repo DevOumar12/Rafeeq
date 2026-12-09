@@ -7,10 +7,11 @@ import { PwaInstallBanner } from './PwaInstallBanner';
 interface TodayViewProps {
   onOpenCheerModal: () => void;
   onJumpToAdhkar: (group: AdhkarGroupId) => void;
+  onOpenMushaf: () => void;
 }
 
-export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) {
-  const { user, partner, habits, dailyLogs, quranWird, cheers, toggleHabitToday, updateQuranWird } =
+export function TodayView({ onOpenCheerModal, onJumpToAdhkar, onOpenMushaf }: TodayViewProps) {
+  const { user, partner, habits, dailyLogs, quranWird, cheers, toggleHabitToday } =
     useRafeekStore();
 
   const today = getEffectiveDate();
@@ -174,15 +175,11 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                 {isQuran && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void updateQuranWird({
-                        currentPage: Math.min(604, quranWird.currentPage + 1),
-                        pagesReadToday: quranWird.pagesReadToday + 1,
-                      })
-                    }
-                    className="min-h-[40px] px-3 rounded-xl bg-[#A2185B]/10 text-xs font-bold text-[#A2185B] dark:text-[#F279B2]"
+                    onClick={onOpenMushaf}
+                    className="min-h-[40px] px-3 rounded-xl bg-[#A2185B]/10 hover:bg-[#A2185B]/15 text-xs font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center gap-1 transition"
                   >
-                    +1 صفحة
+                    <span>افتح المصحف</span>
+                    <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>

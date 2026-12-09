@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import {
   BookHeart,
+  BookOpen,
   CalendarCheck2,
   CircleDot,
   Gamepad2,
@@ -14,6 +15,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { CheerModal } from './components/CheerModal';
 import { GamesView } from './components/GamesView';
 import { HabitsView } from './components/HabitsView';
+import { MushafView } from './components/MushafView';
 import { PairingScreen } from './components/PairingScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { TasbihView } from './components/TasbihView';
@@ -86,6 +88,7 @@ export function App() {
   const navItems: { id: TabId; label: string; icon: typeof CalendarCheck2 }[] = [
     { id: 'today', label: 'اليوم', icon: CalendarCheck2 },
     { id: 'adhkar', label: 'الأذكار', icon: BookHeart },
+    { id: 'mushaf', label: 'المصحف', icon: BookOpen },
     { id: 'tasbih', label: 'المسبحة', icon: CircleDot },
     { id: 'habits', label: 'عاداتنا', icon: Target },
     { id: 'games', label: 'الألعاب', icon: Gamepad2 },
@@ -155,9 +158,16 @@ export function App() {
           <TodayView
             onOpenCheerModal={() => setCheerOpen(true)}
             onJumpToAdhkar={handleJumpToAdhkar}
+            onOpenMushaf={() => setActiveTab('mushaf')}
           />
         )}
-        {activeTab === 'adhkar' && <AdhkarView initialGroup={adhkarGroup} />}
+        {activeTab === 'adhkar' && (
+          <AdhkarView
+            initialGroup={adhkarGroup}
+            onOpenMushaf={() => setActiveTab('mushaf')}
+          />
+        )}
+        {activeTab === 'mushaf' && <MushafView />}
         {activeTab === 'tasbih' && <TasbihView />}
         {activeTab === 'habits' && <HabitsView />}
         {activeTab === 'games' && <GamesView />}
@@ -185,7 +195,7 @@ export function App() {
         aria-label="التنقل الرئيسي"
         className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#1B2430]/95 backdrop-blur-md border-t border-[#E8DCE3] dark:border-[#263241] pb-safe"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-5 px-1.5 pt-2">
+        <div className="max-w-lg mx-auto grid grid-cols-6 px-1 pt-2">
           {navItems.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -200,7 +210,7 @@ export function App() {
                 }`}
               >
                 <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : ''}`} />
-                <span className="text-[11px]">{label}</span>
+                <span className="text-[10px]">{label}</span>
               </button>
             );
           })}

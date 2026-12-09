@@ -67,6 +67,20 @@ export default defineConfig({
                 statuses: [0, 200]
               }
             }
+          },
+          {
+            urlPattern: /\/(?:data\/mushaf-warsh\.json|fonts\/KFGQPC_Warsh_V30\.ttf|mushaf\/.*)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mushaf-assets-cache',
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 60 * 60 * 24 * 365
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
           }
         ]
       },

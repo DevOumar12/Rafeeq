@@ -7,9 +7,10 @@ import type { AdhkarGroupId } from '../types';
 
 interface AdhkarViewProps {
   initialGroup?: AdhkarGroupId;
+  onOpenMushaf?: () => void;
 }
 
-export function AdhkarView({ initialGroup = 'morning' }: AdhkarViewProps) {
+export function AdhkarView({ initialGroup = 'morning', onOpenMushaf }: AdhkarViewProps) {
   const { adhkarRemaining, quranWird, tapDhikr, resetAdhkarGroup, updateQuranWird } =
     useRafeekStore();
 
@@ -226,31 +227,43 @@ export function AdhkarView({ initialGroup = 'morning' }: AdhkarViewProps) {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              void updateQuranWird({
-                currentPage: Math.min(604, quranWird.currentPage + 1),
-                pagesReadToday: quranWird.pagesReadToday + 1,
-              })
-            }
-            className="min-h-[48px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold transition"
-          >
-            أتممت صفحة (+1)
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void updateQuranWird({
-                currentPage: Math.max(1, quranWird.currentPage - 1),
-                pagesReadToday: Math.max(0, quranWird.pagesReadToday - 1),
-              })
-            }
-            className="min-h-[48px] rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-xs font-semibold"
-          >
-            تراجع صفحة (-1)
-          </button>
+        <div className="space-y-2">
+          {onOpenMushaf && (
+            <button
+              type="button"
+              onClick={onOpenMushaf}
+              className="w-full min-h-[48px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold flex items-center justify-center gap-2 transition"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>فتح المصحف الشريف عند صفحة {quranWird.currentPage}</span>
+            </button>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                void updateQuranWird({
+                  currentPage: Math.min(604, quranWird.currentPage + 1),
+                  pagesReadToday: quranWird.pagesReadToday + 1,
+                })
+              }
+              className="min-h-[44px] rounded-xl bg-[#A2185B]/10 hover:bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold transition"
+            >
+              أتممت صفحة (+1)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void updateQuranWird({
+                  currentPage: Math.max(1, quranWird.currentPage - 1),
+                  pagesReadToday: Math.max(0, quranWird.pagesReadToday - 1),
+                })
+              }
+              className="min-h-[44px] rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-xs font-semibold"
+            >
+              تراجع صفحة (-1)
+            </button>
+          </div>
         </div>
       </div>
     </div>
