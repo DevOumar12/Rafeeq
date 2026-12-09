@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Award, Check, Coffee, Flame, Plus, Trash2, Users, User, X } from 'lucide-react';
 import { calculateHabitStage, getEffectiveDate } from '../lib/habitEngine';
 import { useRafeekStore } from '../store/useRafeekStore';
@@ -59,7 +59,7 @@ export function HabitsView() {
         <button
           type="button"
           onClick={() => setShowModal(true)}
-          className="min-h-[48px] px-4 rounded-xl bg-[#2E7D6B] hover:bg-[#256758] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
+          className="min-h-[48px] px-4 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
         >
           <Plus className="w-4 h-4" />
           <span>هدف جديد</span>
@@ -67,7 +67,7 @@ export function HabitsView() {
       </div>
 
       {/* Filter Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 bg-white dark:bg-[#1B2430] p-1 rounded-2xl border border-[#E5E0D5] dark:border-[#263241]">
+      <div className="grid grid-cols-3 gap-1.5 bg-white dark:bg-[#1B2430] p-1 rounded-2xl border border-[#E8DCE3] dark:border-[#263241]">
         {(
           [
             ['all', 'الكل'],
@@ -81,7 +81,7 @@ export function HabitsView() {
             onClick={() => setFilter(id)}
             className={`min-h-[40px] rounded-xl text-xs font-bold transition ${
               filter === id
-                ? 'bg-[#2E7D6B] text-white'
+                ? 'bg-[#A2185B] text-white'
                 : 'text-[#5C6B73] dark:text-[#9BA8B4]'
             }`}
           >
@@ -103,7 +103,7 @@ export function HabitsView() {
           return (
             <div
               key={habit.id}
-              className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E5E0D5] dark:border-[#263241] space-y-3"
+              className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241] space-y-3"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0">
@@ -112,10 +112,10 @@ export function HabitsView() {
                     onClick={() => void toggleHabitToday(habit.id)}
                     className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition ${
                       isDone
-                        ? 'bg-[#2E7D6B] text-white'
+                        ? 'bg-[#A2185B] text-white'
                         : isRest
-                          ? 'bg-[#D4A373]/25 text-[#8A5A2B]'
-                          : 'bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747]'
+                          ? 'bg-[#2DAAE1]/25 text-[#1B7EA8]'
+                          : 'bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747]'
                     }`}
                     aria-label={`إتمام ${habit.title}`}
                   >
@@ -129,18 +129,18 @@ export function HabitsView() {
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold truncate">{habit.title}</h3>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#F7F5F0] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]">
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]">
                         {CATEGORY_LABELS[habit.category]}
                       </span>
                       <span className="text-[11px] inline-flex items-center gap-1 text-[#5C6B73] dark:text-[#9BA8B4]">
                         {habit.ownerId === null ? (
                           <>
-                            <Users className="w-3 h-3 text-[#2E7D6B]" />
+                            <Users className="w-3 h-3 text-[#A2185B]" />
                             <span>مشترك</span>
                           </>
                         ) : (
                           <>
-                            <User className="w-3 h-3 text-[#D4A373]" />
+                            <User className="w-3 h-3 text-[#2DAAE1]" />
                             <span>شخصي</span>
                           </>
                         )}
@@ -164,11 +164,11 @@ export function HabitsView() {
               {/* 21 / 66 Days Habit Formation Progress Bar (FR-DM-04) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1 font-bold text-[#2E7D6B] dark:text-[#7CD4BE]">
+                  <span className="inline-flex items-center gap-1 font-bold text-[#A2185B] dark:text-[#F279B2]">
                     {stage.reached66 ? (
-                      <Award className="w-4 h-4 text-[#D4A373]" />
+                      <Award className="w-4 h-4 text-[#2DAAE1]" />
                     ) : (
-                      <Flame className="w-4 h-4 text-[#D4A373] fill-current" />
+                      <Flame className="w-4 h-4 text-[#2DAAE1] fill-current" />
                     )}
                     <span>{stage.stageLabel}</span>
                   </span>
@@ -177,26 +177,26 @@ export function HabitsView() {
                   </span>
                 </div>
 
-                <div className="h-2.5 w-full rounded-full bg-[#EFECE4] dark:bg-[#121820] overflow-hidden relative">
+                <div className="h-2.5 w-full rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden relative">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
-                      stage.reached66 ? 'bg-[#D4A373]' : 'bg-[#2E7D6B]'
+                      stage.reached66 ? 'bg-[#2DAAE1]' : 'bg-[#A2185B]'
                     }`}
                     style={{ width: `${stage.progressPercent}%` }}
                   />
                   {/* 21-day marker */}
                   <div
-                    className="absolute top-0 bottom-0 w-0.5 bg-[#D4A373]"
+                    className="absolute top-0 bottom-0 w-0.5 bg-[#2DAAE1]"
                     style={{ right: '31.8%' }}
                   />
                 </div>
 
                 <div className="flex items-center justify-between text-[10px] text-[#8C98A0]">
                   <span>البداية</span>
-                  <span className={stage.reached21 ? 'text-[#2E7D6B] font-bold' : ''}>
+                  <span className={stage.reached21 ? 'text-[#A2185B] font-bold' : ''}>
                     21 يوم (مكتسبة)
                   </span>
-                  <span className={stage.reached66 ? 'text-[#D4A373] font-bold' : ''}>
+                  <span className={stage.reached66 ? 'text-[#2DAAE1] font-bold' : ''}>
                     66 يوم (راسخة)
                   </span>
                 </div>
@@ -208,7 +208,7 @@ export function HabitsView() {
                   <button
                     type="button"
                     onClick={() => void toggleHabitToday(habit.id, true)}
-                    className="text-[11px] font-semibold text-[#8A5A2B] dark:text-[#E6BE94] bg-[#D4A373]/15 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
+                    className="text-[11px] font-semibold text-[#1B7EA8] dark:text-[#7AD2F6] bg-[#2DAAE1]/15 px-3 py-1.5 rounded-lg inline-flex items-center gap-1"
                   >
                     <Coffee className="w-3.5 h-3.5" />
                     <span>{isRest ? 'إلغاء يوم الراحة' : 'تفعيل يوم راحة مرن'}</span>
@@ -251,7 +251,7 @@ export function HabitsView() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="مثال: المشي 30 دقيقة يومياً"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
               />
             </div>
 
@@ -263,7 +263,7 @@ export function HabitsView() {
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as HabitCategory)}
-                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm"
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm"
                 >
                   <option value="worship">عبادات</option>
                   <option value="health">صحة ونوم</option>
@@ -279,7 +279,7 @@ export function HabitsView() {
                 <select
                   value={targetDays}
                   onChange={(e) => setTargetDays(Number(e.target.value))}
-                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm"
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm"
                 >
                   <option value={21}>21 يوماً (تأسيس)</option>
                   <option value={66}>66 يوماً (ترسيخ)</option>
@@ -289,23 +289,23 @@ export function HabitsView() {
             </div>
 
             <div className="space-y-2.5 pt-1">
-              <label className="flex items-center justify-between p-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] cursor-pointer">
+              <label className="flex items-center justify-between p-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] cursor-pointer">
                 <span className="text-xs font-semibold">هدف مشترك بين الزوجين</span>
                 <input
                   type="checkbox"
                   checked={isShared}
                   onChange={(e) => setIsShared(e.target.checked)}
-                  className="w-5 h-5 accent-[#2E7D6B]"
+                  className="w-5 h-5 accent-[#A2185B]"
                 />
               </label>
 
-              <label className="flex items-center justify-between p-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] cursor-pointer">
+              <label className="flex items-center justify-between p-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] cursor-pointer">
                 <span className="text-xs font-semibold">السماح بيوم راحة مرن دون تصفير السلسلة</span>
                 <input
                   type="checkbox"
                   checked={allowRestDay}
                   onChange={(e) => setAllowRestDay(e.target.checked)}
-                  className="w-5 h-5 accent-[#2E7D6B]"
+                  className="w-5 h-5 accent-[#A2185B]"
                 />
               </label>
             </div>
@@ -316,7 +316,7 @@ export function HabitsView() {
 
             <button
               type="submit"
-              className="w-full min-h-[48px] rounded-xl bg-[#2E7D6B] hover:bg-[#256758] text-white text-sm font-bold"
+              className="w-full min-h-[48px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-sm font-bold"
             >
               حفظ الهدف
             </button>

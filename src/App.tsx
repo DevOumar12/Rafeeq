@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   BookHeart,
   CalendarCheck2,
@@ -59,7 +59,7 @@ export function App() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center space-y-3">
-          <div className="inline-flex items-center justify-center dark:bg-[#F7F5F0]/95 dark:px-4 dark:py-2 dark:rounded-2xl animate-pulse">
+          <div className="inline-flex items-center justify-center dark:bg-[#FAF7F9]/95 dark:px-4 dark:py-2 dark:rounded-2xl animate-pulse">
             <img src="/logo.png" alt="رفيق" className="h-14 w-auto object-contain" />
           </div>
           <p className="text-sm font-semibold text-[#5C6B73] dark:text-[#9BA8B4]">
@@ -94,10 +94,10 @@ export function App() {
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col">
       {/* Top Bar (SRS 6.1.1 Wireframe) */}
-      <header className="sticky top-0 z-30 bg-[#F7F5F0]/90 dark:bg-[#121820]/90 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#E5E0D5]/70 dark:border-[#263241]/70">
+      <header className="sticky top-0 z-30 bg-[#FAF7F9]/90 dark:bg-[#121820]/90 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#E8DCE3]/70 dark:border-[#263241]/70">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="shrink-0 dark:bg-[#F7F5F0]/95 dark:px-1.5 dark:py-1 dark:rounded-xl">
+            <div className="shrink-0 dark:bg-[#FAF7F9]/95 dark:px-1.5 dark:py-1 dark:rounded-xl">
               <img
                 src="/logo.png"
                 alt="شعار رفيق"
@@ -114,7 +114,7 @@ export function App() {
 
           <div className="flex items-center gap-1.5">
             {!isOnline && (
-              <span className="px-2.5 py-1 rounded-full bg-[#D4A373]/20 text-[#8A5A2B] dark:text-[#E6BE94] text-[11px] font-bold inline-flex items-center gap-1">
+              <span className="px-2.5 py-1 rounded-full bg-[#2DAAE1]/20 text-[#1B7EA8] dark:text-[#7AD2F6] text-[11px] font-bold inline-flex items-center gap-1">
                 <WifiOff className="w-3.5 h-3.5" />
                 <span>دون إنترنت</span>
               </span>
@@ -126,12 +126,12 @@ export function App() {
                 void flushSyncQueue();
                 showToast('البيانات محدّثة ✨', 'info');
               }}
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E5E0D5] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4] relative"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4] relative"
               aria-label="تحديث ومزامنة"
             >
               <RefreshCw className="w-4 h-4" />
               {pendingSyncCount > 0 && (
-                <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-[#D4A373] text-[10px] font-bold text-[#1C252C] flex items-center justify-center">
+                <span className="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-[#2DAAE1] text-[10px] font-bold text-[#1C252C] flex items-center justify-center">
                   {pendingSyncCount}
                 </span>
               )}
@@ -140,7 +140,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E5E0D5] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4]"
+              className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4]"
               aria-label="الإعدادات"
             >
               <Settings className="w-4 h-4" />
@@ -169,10 +169,10 @@ export function App() {
           <div
             className={`px-4 py-3 rounded-2xl shadow-lg text-xs font-bold text-center ${
               toast.tone === 'warm'
-                ? 'bg-[#D4A373] text-[#1C252C]'
+                ? 'bg-[#2DAAE1] text-white'
                 : toast.tone === 'info'
                   ? 'bg-[#1C252C] text-white dark:bg-[#263241]'
-                  : 'bg-[#2E7D6B] text-white'
+                  : 'bg-[#A2185B] text-white'
             }`}
           >
             {toast.text}
@@ -183,7 +183,7 @@ export function App() {
       {/* Fixed Bottom Navigation Bar (SRS 6.1.1 & 9.1) */}
       <nav
         aria-label="التنقل الرئيسي"
-        className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#1B2430]/95 backdrop-blur-md border-t border-[#E5E0D5] dark:border-[#263241] pb-safe"
+        className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#1B2430]/95 backdrop-blur-md border-t border-[#E8DCE3] dark:border-[#263241] pb-safe"
       >
         <div className="max-w-lg mx-auto grid grid-cols-5 px-1.5 pt-2">
           {navItems.map(({ id, label, icon: Icon }) => {
@@ -195,7 +195,7 @@ export function App() {
                 onClick={() => setActiveTab(id)}
                 className={`min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 transition ${
                   active
-                    ? 'text-[#2E7D6B] dark:text-[#7CD4BE] font-bold'
+                    ? 'text-[#A2185B] dark:text-[#F279B2] font-bold'
                     : 'text-[#6C7A82] dark:text-[#8E9BA8]'
                 }`}
               >

@@ -1,4 +1,4 @@
-import { BookOpen, Check, Flame, Heart, Sparkles, Sun, Moon, Sunset, ChevronLeft } from 'lucide-react';
+﻿import { BookOpen, Check, Flame, Heart, Sparkles, Sun, Moon, Sunset, ChevronLeft } from 'lucide-react';
 import { calculateHabitStage, getEffectiveDate, getUserDailyProgress } from '../lib/habitEngine';
 import { useRafeekStore } from '../store/useRafeekStore';
 import type { AdhkarGroupId } from '../types';
@@ -36,12 +36,12 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
 
       {/* Latest Incoming Cheer Banner */}
       {latestIncomingCheer && (
-        <div className="bg-[#D4A373]/15 border border-[#D4A373]/35 rounded-2xl px-4 py-3 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#D4A373]/25 text-[#8A5A2B] dark:text-[#E6BE94] flex items-center justify-center shrink-0">
+        <div className="bg-[#2DAAE1]/15 border border-[#2DAAE1]/35 rounded-2xl px-4 py-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#2DAAE1]/25 text-[#1B7EA8] dark:text-[#7AD2F6] flex items-center justify-center shrink-0">
             <Heart className="w-4 h-4 fill-current" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold text-[#8A5A2B] dark:text-[#E6BE94]">
+            <p className="text-xs font-bold text-[#1B7EA8] dark:text-[#7AD2F6]">
               تشجيع من {latestIncomingCheer.senderName}
             </p>
             <p className="text-xs text-[#3C4850] dark:text-[#D3DDE5] truncate">
@@ -54,16 +54,16 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
       {/* Dual Progress Cards: You vs Partner (FR-UI-02, SRS 6.1.1) */}
       <div className="grid grid-cols-2 gap-3">
         {/* You Card */}
-        <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E5E0D5] dark:border-[#263241]">
+        <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241]">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-[#5C6B73] dark:text-[#9BA8B4]">أنت</span>
-            <span className="text-base font-bold text-[#2E7D6B] dark:text-[#7CD4BE]">
+            <span className="text-base font-bold text-[#A2185B] dark:text-[#F279B2]">
               {myProgress.percentage}%
             </span>
           </div>
-          <div className="h-2.5 w-full rounded-full bg-[#EFECE4] dark:bg-[#121820] overflow-hidden mb-2.5">
+          <div className="h-2.5 w-full rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden mb-2.5">
             <div
-              className="h-full rounded-full bg-[#2E7D6B] transition-all duration-500"
+              className="h-full rounded-full bg-[#A2185B] transition-all duration-500"
               style={{ width: `${myProgress.percentage}%` }}
             />
           </div>
@@ -73,19 +73,19 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
         </div>
 
         {/* Partner Card */}
-        <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E5E0D5] dark:border-[#263241] flex flex-col justify-between">
+        <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241] flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[#5C6B73] dark:text-[#9BA8B4] truncate">
                 {partner?.fullName ?? 'شريكك'}
               </span>
-              <span className="text-base font-bold text-[#D4A373]">
+              <span className="text-base font-bold text-[#2DAAE1]">
                 {partnerProgress.percentage}%
               </span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-[#EFECE4] dark:bg-[#121820] overflow-hidden mb-2.5">
+            <div className="h-2.5 w-full rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden mb-2.5">
               <div
-                className="h-full rounded-full bg-[#D4A373] transition-all duration-500"
+                className="h-full rounded-full bg-[#2DAAE1] transition-all duration-500"
                 style={{ width: `${partnerProgress.percentage}%` }}
               />
             </div>
@@ -94,7 +94,7 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
           <button
             type="button"
             onClick={onOpenCheerModal}
-            className="w-full min-h-[36px] rounded-xl bg-[#2E7D6B]/10 hover:bg-[#2E7D6B]/20 text-[#2E7D6B] dark:text-[#7CD4BE] text-xs font-bold flex items-center justify-center gap-1.5 transition"
+            className="w-full min-h-[36px] rounded-xl bg-[#A2185B]/10 hover:bg-[#A2185B]/20 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold flex items-center justify-center gap-1.5 transition"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>إرسال تشجيع</span>
@@ -109,7 +109,7 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
           <span className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">نقرة واحدة للبدء</span>
         </div>
 
-        <div className="bg-white dark:bg-[#1B2430] rounded-2xl shadow-sm border border-[#E5E0D5] dark:border-[#263241] divide-y divide-[#F0ECE2] dark:divide-[#263241]">
+        <div className="bg-white dark:bg-[#1B2430] rounded-2xl shadow-sm border border-[#E8DCE3] dark:border-[#263241] divide-y divide-[#EFE5EB] dark:divide-[#263241]">
           {worshipHabits.map((habit) => {
             const done = isDoneToday(habit.id);
             const isAdhkar =
@@ -125,21 +125,21 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                   onClick={() => void toggleHabitToday(habit.id)}
                   className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition ${
                     done
-                      ? 'bg-[#2E7D6B] text-white'
-                      : 'bg-[#F7F5F0] dark:bg-[#121820] text-[#5C6B73] border border-[#E5E0D5] dark:border-[#2A3747]'
+                      ? 'bg-[#A2185B] text-white'
+                      : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] border border-[#E8DCE3] dark:border-[#2A3747]'
                   }`}
                   aria-label={`تبديل حالة ${habit.title}`}
                 >
                   {done ? (
                     <Check className="w-5 h-5" />
                   ) : habit.linkedAdhkar === 'morning' ? (
-                    <Sun className="w-5 h-5 text-[#D4A373]" />
+                    <Sun className="w-5 h-5 text-[#2DAAE1]" />
                   ) : habit.linkedAdhkar === 'evening' ? (
-                    <Sunset className="w-5 h-5 text-[#D4A373]" />
+                    <Sunset className="w-5 h-5 text-[#2DAAE1]" />
                   ) : habit.linkedAdhkar === 'sleep' ? (
-                    <Moon className="w-5 h-5 text-[#2E7D6B]" />
+                    <Moon className="w-5 h-5 text-[#A2185B]" />
                   ) : (
-                    <BookOpen className="w-5 h-5 text-[#2E7D6B]" />
+                    <BookOpen className="w-5 h-5 text-[#A2185B]" />
                   )}
                 </button>
 
@@ -164,7 +164,7 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                   <button
                     type="button"
                     onClick={() => onJumpToAdhkar(habit.linkedAdhkar as AdhkarGroupId)}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] text-xs font-semibold text-[#2E7D6B] dark:text-[#7CD4BE] flex items-center gap-1"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] text-xs font-semibold text-[#A2185B] dark:text-[#F279B2] flex items-center gap-1"
                   >
                     <span>اقرأ</span>
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -180,7 +180,7 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                         pagesReadToday: quranWird.pagesReadToday + 1,
                       })
                     }
-                    className="min-h-[40px] px-3 rounded-xl bg-[#2E7D6B]/10 text-xs font-bold text-[#2E7D6B] dark:text-[#7CD4BE]"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#A2185B]/10 text-xs font-bold text-[#A2185B] dark:text-[#F279B2]"
                   >
                     +1 صفحة
                   </button>
@@ -206,7 +206,7 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
             return (
               <div
                 key={habit.id}
-                className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E5E0D5] dark:border-[#263241]"
+                className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241]"
               >
                 <div className="flex items-center gap-3">
                   <button
@@ -214,8 +214,8 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                     onClick={() => void toggleHabitToday(habit.id)}
                     className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition ${
                       done
-                        ? 'bg-[#2E7D6B] text-white'
-                        : 'bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747]'
+                        ? 'bg-[#A2185B] text-white'
+                        : 'bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747]'
                     }`}
                     aria-label={`إتمام ${habit.title}`}
                   >
@@ -227,7 +227,7 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                       <p className={`text-sm font-semibold truncate ${done ? 'line-through text-[#8C98A0]' : ''}`}>
                         {habit.title}
                       </p>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#D4A373] shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#2DAAE1] shrink-0">
                         <Flame className="w-3.5 h-3.5 fill-current" />
                         <span>
                           {habit.currentStreak}/{stage.nextMilestone} يوم
@@ -236,14 +236,14 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar }: TodayViewProps) 
                     </div>
 
                     <div className="mt-2 flex items-center gap-2">
-                      <div className="flex-1 h-2 rounded-full bg-[#EFECE4] dark:bg-[#121820] overflow-hidden relative">
+                      <div className="flex-1 h-2 rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden relative">
                         <div
-                          className="h-full rounded-full bg-[#2E7D6B] transition-all duration-500"
+                          className="h-full rounded-full bg-[#A2185B] transition-all duration-500"
                           style={{ width: `${stage.progressPercent}%` }}
                         />
                         {/* 21-day milestone tick (~32%) */}
                         <div
-                          className="absolute top-0 bottom-0 w-0.5 bg-[#D4A373]"
+                          className="absolute top-0 bottom-0 w-0.5 bg-[#2DAAE1]"
                           style={{ right: '31.8%' }}
                           title="محطة 21 يوماً"
                         />

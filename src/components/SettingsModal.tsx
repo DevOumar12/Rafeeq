@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Bell, Cloud, LogOut, Monitor, Moon, Sun, WifiOff, X } from 'lucide-react';
 import {
   getNotificationPermission,
@@ -44,13 +44,13 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         </div>
 
         {/* Account & Couple Info */}
-        <div className="p-4 rounded-2xl bg-[#F7F5F0] dark:bg-[#121820] space-y-1">
+        <div className="p-4 rounded-2xl bg-[#FAF7F9] dark:bg-[#121820] space-y-1">
           <p className="text-sm font-bold">{user?.fullName}</p>
           <p className="text-xs text-[#5C6B73] dark:text-[#9BA8B4]">
             مرتبط مع: {partner?.fullName ?? 'في انتظار الشريك'}
             {couple?.inviteCode ? ` • رمز الغرفة: ${couple.inviteCode}` : ''}
           </p>
-          <div className="pt-1 flex items-center gap-2 text-[11px] text-[#2E7D6B] dark:text-[#7CD4BE]">
+          <div className="pt-1 flex items-center gap-2 text-[11px] text-[#A2185B] dark:text-[#F279B2]">
             {isOnline ? <Cloud className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
             <span>
               {isDemoMode
@@ -81,8 +81,8 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 onClick={() => setTheme(id)}
                 className={`min-h-[48px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
                   theme === id
-                    ? 'bg-[#2E7D6B] text-white border-[#2E7D6B]'
-                    : 'bg-[#F7F5F0] dark:bg-[#121820] border-[#E5E0D5] dark:border-[#2A3747]'
+                    ? 'bg-[#A2185B] text-white border-[#A2185B]'
+                    : 'bg-[#FAF7F9] dark:bg-[#121820] border-[#E8DCE3] dark:border-[#2A3747]'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -93,9 +93,9 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         </div>
 
         {/* Notifications (FR-CM-02, FR-IN-02) */}
-        <div className="flex items-center justify-between p-4 rounded-2xl bg-[#F7F5F0] dark:bg-[#121820]">
+        <div className="flex items-center justify-between p-4 rounded-2xl bg-[#FAF7F9] dark:bg-[#121820]">
           <div className="flex items-center gap-2.5">
-            <Bell className="w-5 h-5 text-[#2E7D6B]" />
+            <Bell className="w-5 h-5 text-[#A2185B]" />
             <div>
               <p className="text-xs font-bold">إشعارات التشجيع الفورية</p>
               <p className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">
@@ -111,7 +111,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             <button
               type="button"
               onClick={() => void handleEnableNotifications()}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#2E7D6B] text-white text-xs font-bold"
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#A2185B] text-white text-xs font-bold"
             >
               تفعيل
             </button>
@@ -125,7 +125,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             onClose();
             void signOut();
           }}
-          className="w-full min-h-[48px] rounded-xl border border-[#E5E0D5] dark:border-[#2A3747] text-[#B55447] dark:text-[#F09A8E] text-xs font-bold flex items-center justify-center gap-2"
+          className="w-full min-h-[48px] rounded-xl border border-[#E8DCE3] dark:border-[#2A3747] text-[#B55447] dark:text-[#F09A8E] text-xs font-bold flex items-center justify-center gap-2"
         >
           <LogOut className="w-4 h-4" />
           <span>تسجيل الخروج</span>

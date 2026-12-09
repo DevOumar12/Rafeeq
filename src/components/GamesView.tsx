@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Crown,
@@ -67,7 +67,7 @@ function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }
 
   return (
     <div
-      className={`w-12 h-12 rounded-xl bg-white dark:bg-[#121820] border-2 border-[#2E7D6B]/30 shadow-inner p-2 grid grid-cols-3 grid-rows-3 gap-0.5 transition-transform ${
+      className={`w-12 h-12 rounded-xl bg-white dark:bg-[#121820] border-2 border-[#A2185B]/30 shadow-inner p-2 grid grid-cols-3 grid-rows-3 gap-0.5 transition-transform ${
         rolling ? 'animate-spin scale-110' : ''
       }`}
     >
@@ -76,7 +76,7 @@ function DiceFace({ value, rolling }: { value: number | null; rolling: boolean }
           key={idx}
           className={`w-2 h-2 rounded-full m-auto transition-opacity ${
             activePips.includes(idx)
-              ? 'bg-[#2E7D6B] dark:bg-[#7CD4BE] opacity-100'
+              ? 'bg-[#A2185B] dark:bg-[#F279B2] opacity-100'
               : 'opacity-0'
           }`}
         />
@@ -377,7 +377,7 @@ export function GamesView() {
       {/* Games Hub Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-[#2E7D6B]/15 text-[#2E7D6B] dark:text-[#7CD4BE] flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] flex items-center justify-center">
             <Gamepad2 className="w-5 h-5" />
           </div>
           <div>
@@ -391,7 +391,7 @@ export function GamesView() {
         <button
           type="button"
           onClick={() => restartGame()}
-          className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E5E0D5] dark:border-[#263241] flex items-center justify-center text-[#5C6B73]"
+          className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] flex items-center justify-center text-[#5C6B73]"
           title="مباراة جديدة"
           aria-label="إعادة المباراة"
         >
@@ -400,13 +400,13 @@ export function GamesView() {
       </div>
 
       {/* Mode Switcher (Online Realtime / Pass & Play / vs AI) */}
-      <div className="bg-white dark:bg-[#1B2430] p-1 rounded-2xl border border-[#E5E0D5] dark:border-[#263241] grid grid-cols-3 gap-1">
+      <div className="bg-white dark:bg-[#1B2430] p-1 rounded-2xl border border-[#E8DCE3] dark:border-[#263241] grid grid-cols-3 gap-1">
         <button
           type="button"
           onClick={() => restartGame('online', game.variant)}
           className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
             game.mode === 'online'
-              ? 'bg-[#2E7D6B] text-white shadow-sm'
+              ? 'bg-[#A2185B] text-white shadow-sm'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -418,7 +418,7 @@ export function GamesView() {
           onClick={() => restartGame('pass_and_play', game.variant)}
           className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
             game.mode === 'pass_and_play'
-              ? 'bg-[#2E7D6B] text-white shadow-sm'
+              ? 'bg-[#A2185B] text-white shadow-sm'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -430,7 +430,7 @@ export function GamesView() {
           onClick={() => restartGame('vs_ai', game.variant)}
           className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
             game.mode === 'vs_ai'
-              ? 'bg-[#2E7D6B] text-white shadow-sm'
+              ? 'bg-[#A2185B] text-white shadow-sm'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -440,13 +440,13 @@ export function GamesView() {
       </div>
 
       {/* Variant Switcher */}
-      <div className="bg-white dark:bg-[#1B2430] p-1 rounded-xl border border-[#E5E0D5] dark:border-[#263241] grid grid-cols-2 gap-1">
+      <div className="bg-white dark:bg-[#1B2430] p-1 rounded-xl border border-[#E8DCE3] dark:border-[#263241] grid grid-cols-2 gap-1">
         <button
           type="button"
           onClick={() => restartGame(game.mode, 'quick')}
           className={`min-h-[36px] rounded-lg text-[11px] font-bold transition ${
             game.variant === 'quick'
-              ? 'bg-[#D4A373] text-[#1C252C]'
+              ? 'bg-[#2DAAE1] text-white'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -457,7 +457,7 @@ export function GamesView() {
           onClick={() => restartGame(game.mode, 'classic')}
           className={`min-h-[36px] rounded-lg text-[11px] font-bold transition ${
             game.variant === 'classic'
-              ? 'bg-[#D4A373] text-[#1C252C]'
+              ? 'bg-[#2DAAE1] text-white'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -467,14 +467,14 @@ export function GamesView() {
 
       {/* Online Realtime Presence & Status Banner */}
       {game.mode === 'online' && (
-        <div className="rounded-2xl px-4 py-3 bg-white dark:bg-[#1B2430] border border-[#2E7D6B]/30 flex items-center justify-between gap-2 text-xs">
+        <div className="rounded-2xl px-4 py-3 bg-white dark:bg-[#1B2430] border border-[#A2185B]/30 flex items-center justify-between gap-2 text-xs">
           {canUseCloudRealtime ? (
             <>
               <div className="flex items-center gap-2 min-w-0">
                 {realtimeConnected ? (
-                  <Wifi className="w-4 h-4 text-[#2E7D6B] shrink-0" />
+                  <Wifi className="w-4 h-4 text-[#A2185B] shrink-0" />
                 ) : (
-                  <WifiOff className="w-4 h-4 text-[#D4A373] shrink-0" />
+                  <WifiOff className="w-4 h-4 text-[#2DAAE1] shrink-0" />
                 )}
                 <span className="truncate font-semibold">
                   {syncingOnline
@@ -484,25 +484,25 @@ export function GamesView() {
                       : `في انتظار دخول ${partner?.fullName ?? 'شريكك'} إلى الألعاب...`}
                 </span>
               </div>
-              <span className="px-2.5 py-1 rounded-lg bg-[#2E7D6B]/10 text-[#2E7D6B] dark:text-[#7CD4BE] font-bold shrink-0">
-                {myOnlineSeat === 0 ? 'لونك: الأخضر' : 'لونك: الذهبي'}
+              <span className="px-2.5 py-1 rounded-lg bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] font-bold shrink-0">
+                {myOnlineSeat === 0 ? 'لونك: العنابي' : 'لونك: الأزرق'}
               </span>
             </>
           ) : (
             <div className="w-full space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-[#8A5A2B] dark:text-[#E6BE94]">
+                <span className="font-semibold text-[#1B7EA8] dark:text-[#7AD2F6]">
                   وضع أونلاين تجريبي — فعّل Supabase في <code>.env</code> للمزامنة بين جهازين
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-[#2E7D6B]/10 text-[#2E7D6B] dark:text-[#7CD4BE] font-bold shrink-0">
-                  لونك: الأخضر
+                <span className="px-2 py-0.5 rounded-md bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] font-bold shrink-0">
+                  لونك: العنابي
                 </span>
               </div>
               {!isMyTurn && game.winner === null && (
                 <button
                   type="button"
                   onClick={simulateDemoPartnerTurn}
-                  className="w-full min-h-[36px] rounded-xl bg-[#D4A373]/20 hover:bg-[#D4A373]/30 text-[#8A5A2B] dark:text-[#E6BE94] font-bold text-xs transition"
+                  className="w-full min-h-[36px] rounded-xl bg-[#2DAAE1]/20 hover:bg-[#2DAAE1]/30 text-[#1B7EA8] dark:text-[#7AD2F6] font-bold text-xs transition"
                 >
                   محاكاة دور {playerNames[1]} الآن 🎲
                 </button>
@@ -521,16 +521,16 @@ export function GamesView() {
         <div
           className={`rounded-2xl p-3 border-2 transition ${
             game.currentTurn === 0 && game.winner === null
-              ? 'bg-[#2E7D6B]/10 border-[#2E7D6B] shadow-sm'
-              : 'bg-white dark:bg-[#1B2430] border-[#E5E0D5] dark:border-[#263241]'
+              ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-sm'
+              : 'bg-white dark:bg-[#1B2430] border-[#E8DCE3] dark:border-[#263241]'
           }`}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-3.5 h-3.5 rounded-full bg-[#2E7D6B] shrink-0" />
+              <span className="w-3.5 h-3.5 rounded-full bg-[#A2185B] shrink-0" />
               <span className="text-xs font-bold truncate">{playerNames[0]}</span>
             </div>
-            <span className="text-[11px] font-bold text-[#2E7D6B] dark:text-[#7CD4BE] inline-flex items-center gap-0.5">
+            <span className="text-[11px] font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center gap-0.5">
               <Trophy className="w-3 h-3" />
               {scores.player0}
             </span>
@@ -544,16 +544,16 @@ export function GamesView() {
         <div
           className={`rounded-2xl p-3 border-2 transition ${
             game.currentTurn === 1 && game.winner === null
-              ? 'bg-[#D4A373]/15 border-[#D4A373] shadow-sm'
-              : 'bg-white dark:bg-[#1B2430] border-[#E5E0D5] dark:border-[#263241]'
+              ? 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-sm'
+              : 'bg-white dark:bg-[#1B2430] border-[#E8DCE3] dark:border-[#263241]'
           }`}
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-3.5 h-3.5 rounded-full bg-[#D4A373] shrink-0" />
+              <span className="w-3.5 h-3.5 rounded-full bg-[#2DAAE1] shrink-0" />
               <span className="text-xs font-bold truncate">{playerNames[1]}</span>
             </div>
-            <span className="text-[11px] font-bold text-[#B8844E] dark:text-[#E6BE94] inline-flex items-center gap-0.5">
+            <span className="text-[11px] font-bold text-[#1B7EA8] dark:text-[#7AD2F6] inline-flex items-center gap-0.5">
               <Trophy className="w-3 h-3" />
               {scores.player1}
             </span>
@@ -567,7 +567,7 @@ export function GamesView() {
       {/* Ludo 15x15 Interactive Board */}
       <div
         dir="ltr"
-        className="w-full max-w-[440px] mx-auto aspect-square bg-white dark:bg-[#161F29] rounded-2xl p-1.5 shadow-md border-2 border-[#E5E0D5] dark:border-[#263241] relative"
+        className="w-full max-w-[440px] mx-auto aspect-square bg-white dark:bg-[#161F29] rounded-2xl p-1.5 shadow-md border-2 border-[#E8DCE3] dark:border-[#263241] relative"
       >
         <div className="w-full h-full grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] rounded-xl overflow-hidden border border-[#DCD6C8] dark:border-[#2A3747]">
           {Array.from({ length: 15 * 15 }).map((_, idx) => {
@@ -588,12 +588,12 @@ export function GamesView() {
             const isP1Stretch = homeStretchP1.has(key);
 
             let cellBg = 'bg-[#FCFBF8] dark:bg-[#1B2430]';
-            if (inTopLeft) cellBg = 'bg-[#D4A373]/25 dark:bg-[#D4A373]/20';
-            else if (inBottomRight) cellBg = 'bg-[#2E7D6B]/25 dark:bg-[#2E7D6B]/25';
-            else if (inTopRight || inBottomLeft) cellBg = 'bg-[#EFECE4]/70 dark:bg-[#121820]/70';
-            else if (inCenter) cellBg = 'bg-[#2E7D6B]/15 dark:bg-[#2E7D6B]/25';
-            else if (isP0Start || isP0Stretch) cellBg = 'bg-[#2E7D6B]/30 dark:bg-[#2E7D6B]/40';
-            else if (isP1Start || isP1Stretch) cellBg = 'bg-[#D4A373]/35 dark:bg-[#D4A373]/40';
+            if (inTopLeft) cellBg = 'bg-[#2DAAE1]/25 dark:bg-[#2DAAE1]/20';
+            else if (inBottomRight) cellBg = 'bg-[#A2185B]/25 dark:bg-[#A2185B]/25';
+            else if (inTopRight || inBottomLeft) cellBg = 'bg-[#F1EBF0]/70 dark:bg-[#121820]/70';
+            else if (inCenter) cellBg = 'bg-[#A2185B]/15 dark:bg-[#A2185B]/25';
+            else if (isP0Start || isP0Stretch) cellBg = 'bg-[#A2185B]/30 dark:bg-[#A2185B]/40';
+            else if (isP1Start || isP1Stretch) cellBg = 'bg-[#2DAAE1]/35 dark:bg-[#2DAAE1]/40';
 
             const cellTokens = tokensByCell.get(key) ?? [];
 
@@ -603,7 +603,7 @@ export function GamesView() {
                 className={`relative flex items-center justify-center ${cellBg} ${
                   inTopLeft || inTopRight || inBottomLeft || inBottomRight || inCenter
                     ? ''
-                    : 'border-[0.5px] border-[#E5E0D5] dark:border-[#263241]'
+                    : 'border-[0.5px] border-[#E8DCE3] dark:border-[#263241]'
                 }`}
               >
                 {isSafe && cellTokens.length === 0 && (
@@ -611,7 +611,7 @@ export function GamesView() {
                 )}
 
                 {r === 7 && c === 7 && (
-                  <Crown className="w-4 h-4 text-[#D4A373] fill-[#D4A373]/30" />
+                  <Crown className="w-4 h-4 text-[#2DAAE1] fill-[#2DAAE1]/30" />
                 )}
 
                 {((r === 1 || r === 3) && (c === 1 || c === 3)) ||
@@ -639,10 +639,10 @@ export function GamesView() {
                       disabled={!isMovable}
                       onClick={() => handleMoveToken(token.id)}
                       className={`relative z-10 w-[82%] h-[82%] rounded-full border-2 border-white shadow-md flex items-center justify-center text-[9px] font-bold text-white transition-transform ${offsetClass} ${
-                        token.player === 0 ? 'bg-[#2E7D6B]' : 'bg-[#C98E55]'
+                        token.player === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
                       } ${
                         isMovable
-                          ? 'ring-2 ring-[#D4A373] scale-110 animate-bounce cursor-pointer z-20'
+                          ? 'ring-2 ring-[#2DAAE1] scale-110 animate-bounce cursor-pointer z-20'
                           : 'cursor-default'
                       }`}
                       aria-label={`قطعة ${token.id + 1}`}
@@ -662,7 +662,7 @@ export function GamesView() {
             dir="rtl"
             className="absolute inset-0 bg-[#121820]/75 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-6 text-center text-white z-30"
           >
-            <div className="w-16 h-16 rounded-full bg-[#D4A373] text-[#1C252C] flex items-center justify-center mb-3 shadow-lg">
+            <div className="w-16 h-16 rounded-full bg-[#2DAAE1] text-[#1C252C] flex items-center justify-center mb-3 shadow-lg">
               <Trophy className="w-8 h-8" />
             </div>
             <h3 className="text-xl font-bold mb-1">مبروك {playerNames[game.winner]}! 🎉</h3>
@@ -670,7 +670,7 @@ export function GamesView() {
             <button
               type="button"
               onClick={() => restartGame()}
-              className="min-h-[48px] px-6 rounded-xl bg-[#2E7D6B] hover:bg-[#256758] text-white text-sm font-bold"
+              className="min-h-[48px] px-6 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-sm font-bold"
             >
               العب جولة جديدة 🎲
             </button>
@@ -679,9 +679,9 @@ export function GamesView() {
       </div>
 
       {/* Live Status + Dice Roll Control */}
-      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E5E0D5] dark:border-[#263241] flex items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241] flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[#2E7D6B] dark:text-[#7CD4BE]">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-[#A2185B] dark:text-[#F279B2]">
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span>دور: {playerNames[game.currentTurn]}</span>
           </div>
@@ -694,7 +694,7 @@ export function GamesView() {
           type="button"
           onClick={handleRollDice}
           disabled={rolling || game.hasRolled || !isMyTurn}
-          className="shrink-0 flex items-center gap-2.5 pl-4 pr-2 py-2 rounded-2xl bg-[#2E7D6B] hover:bg-[#256758] disabled:opacity-50 text-white font-bold text-xs shadow-sm active:scale-95 transition"
+          className="shrink-0 flex items-center gap-2.5 pl-4 pr-2 py-2 rounded-2xl bg-[#A2185B] hover:bg-[#87134B] disabled:opacity-50 text-white font-bold text-xs shadow-sm active:scale-95 transition"
         >
           <DiceFace value={game.diceValue} rolling={rolling} />
           <div className="text-right">
@@ -720,7 +720,7 @@ export function GamesView() {
             key={msg}
             type="button"
             onClick={() => void sendCheer(`🎲 لودو رفيق: ${msg}`)}
-            className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#1B2430] border border-[#E5E0D5] dark:border-[#263241] text-xs font-semibold whitespace-nowrap hover:border-[#2E7D6B] transition shrink-0"
+            className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] text-xs font-semibold whitespace-nowrap hover:border-[#A2185B] transition shrink-0"
           >
             {msg}
           </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Plus, RotateCcw, Sparkles } from 'lucide-react';
 import { useRafeekStore } from '../store/useRafeekStore';
 
@@ -44,8 +44,8 @@ export function TasbihView() {
               onClick={() => setActiveTasbih(preset.id)}
               className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 ${
                 isCurrent
-                  ? 'bg-[#2E7D6B] text-white shadow-sm'
-                  : 'bg-white dark:bg-[#1B2430] text-[#5C6B73] dark:text-[#9BA8B4] border border-[#E5E0D5] dark:border-[#263241]'
+                  ? 'bg-[#A2185B] text-white shadow-sm'
+                  : 'bg-white dark:bg-[#1B2430] text-[#5C6B73] dark:text-[#9BA8B4] border border-[#E8DCE3] dark:border-[#263241]'
               }`}
             >
               {preset.phrase}
@@ -56,7 +56,7 @@ export function TasbihView() {
         <button
           type="button"
           onClick={() => setShowAdd((s) => !s)}
-          className="min-w-[44px] min-h-[44px] rounded-xl bg-[#D4A373]/20 text-[#8A5A2B] dark:text-[#E6BE94] flex items-center justify-center shrink-0"
+          className="min-w-[44px] min-h-[44px] rounded-xl bg-[#2DAAE1]/20 text-[#1B7EA8] dark:text-[#7AD2F6] flex items-center justify-center shrink-0"
           aria-label="إضافة ذكر مخصص"
         >
           <Plus className="w-5 h-5" />
@@ -67,7 +67,7 @@ export function TasbihView() {
       {showAdd && (
         <form
           onSubmit={handleAdd}
-          className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 border border-[#E5E0D5] dark:border-[#263241] space-y-3"
+          className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 border border-[#E8DCE3] dark:border-[#263241] space-y-3"
         >
           <input
             type="text"
@@ -75,7 +75,7 @@ export function TasbihView() {
             value={newPhrase}
             onChange={(e) => setNewPhrase(e.target.value)}
             placeholder="اكتب الذكر (مثال: لا حول ولا قوة إلا بالله)"
-            className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+            className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
           />
           <div className="flex items-center gap-2">
             <input
@@ -84,11 +84,11 @@ export function TasbihView() {
               max={1000}
               value={newTarget}
               onChange={(e) => setNewTarget(Number(e.target.value))}
-              className="w-24 min-h-[48px] px-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm text-center font-bold"
+              className="w-24 min-h-[48px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm text-center font-bold"
             />
             <button
               type="submit"
-              className="flex-1 min-h-[48px] rounded-xl bg-[#2E7D6B] text-white text-sm font-bold"
+              className="flex-1 min-h-[48px] rounded-xl bg-[#A2185B] text-white text-sm font-bold"
             >
               إضافة للمسبحة
             </button>
@@ -97,7 +97,7 @@ export function TasbihView() {
       )}
 
       {/* Main Interactive Tasbih Circle */}
-      <div className="bg-white dark:bg-[#1B2430] rounded-3xl p-6 shadow-sm border border-[#E5E0D5] dark:border-[#263241] flex flex-col items-center">
+      <div className="bg-white dark:bg-[#1B2430] rounded-3xl p-6 shadow-sm border border-[#E8DCE3] dark:border-[#263241] flex flex-col items-center">
         <p className="text-lg font-bold text-center text-[#1C252C] dark:text-white mb-1">
           {active.phrase}
         </p>
@@ -120,14 +120,14 @@ export function TasbihView() {
               fill="none"
               stroke="currentColor"
               strokeWidth="12"
-              className="text-[#EFECE4] dark:text-[#121820]"
+              className="text-[#F1EBF0] dark:text-[#121820]"
             />
             <circle
               cx="110"
               cy="110"
               r={radius}
               fill="none"
-              stroke={active.count >= active.target ? '#D4A373' : '#2E7D6B'}
+              stroke={active.count >= active.target ? '#2DAAE1' : '#A2185B'}
               strokeWidth="12"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -136,8 +136,8 @@ export function TasbihView() {
             />
           </svg>
 
-          <div className="absolute inset-4 rounded-full bg-[#F7F5F0] dark:bg-[#121820] flex flex-col items-center justify-center shadow-inner">
-            <span className="text-5xl font-bold text-[#2E7D6B] dark:text-[#7CD4BE] tabular-nums">
+          <div className="absolute inset-4 rounded-full bg-[#FAF7F9] dark:bg-[#121820] flex flex-col items-center justify-center shadow-inner">
+            <span className="text-5xl font-bold text-[#A2185B] dark:text-[#F279B2] tabular-nums">
               {active.count}
             </span>
             <span className="text-xs text-[#5C6B73] dark:text-[#9BA8B4] mt-1">
@@ -151,13 +151,13 @@ export function TasbihView() {
           <button
             type="button"
             onClick={() => void resetTasbihRound(active.id)}
-            className="flex-1 min-h-[48px] rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-xs font-bold flex items-center justify-center gap-2 text-[#5C6B73] dark:text-[#9BA8B4]"
+            className="flex-1 min-h-[48px] rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-xs font-bold flex items-center justify-center gap-2 text-[#5C6B73] dark:text-[#9BA8B4]"
           >
             <RotateCcw className="w-4 h-4" />
             <span>تصفير الدورة</span>
           </button>
 
-          <div className="flex-1 min-h-[48px] rounded-xl bg-[#2E7D6B]/10 text-[#2E7D6B] dark:text-[#7CD4BE] text-xs font-bold flex items-center justify-center gap-1.5">
+          <div className="flex-1 min-h-[48px] rounded-xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold flex items-center justify-center gap-1.5">
             <Sparkles className="w-4 h-4" />
             <span>محفوظ محلياً</span>
           </div>

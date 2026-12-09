@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { HeartHandshake, Lock, Mail, Sparkles, User, ArrowLeft } from 'lucide-react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useRafeekStore } from '../store/useRafeekStore';
@@ -39,7 +39,7 @@ export function AuthScreen() {
     <div className="min-h-screen flex flex-col justify-center px-5 py-10 max-w-md mx-auto">
       {/* Brand Header */}
       <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center mb-3 dark:bg-[#F7F5F0]/95 dark:px-4 dark:py-2 dark:rounded-2xl">
+        <div className="inline-flex items-center justify-center mb-3 dark:bg-[#FAF7F9]/95 dark:px-4 dark:py-2 dark:rounded-2xl">
           <img
             src="/logo.png"
             alt="شعار رفيق — Rafeeq"
@@ -52,7 +52,7 @@ export function AuthScreen() {
       </div>
 
       {/* Mode Switcher */}
-      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-1.5 grid grid-cols-3 gap-1 mb-5 shadow-sm border border-[#E5E0D5] dark:border-[#263241]">
+      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-1.5 grid grid-cols-3 gap-1 mb-5 shadow-sm border border-[#E8DCE3] dark:border-[#263241]">
         <button
           type="button"
           onClick={() => {
@@ -61,7 +61,7 @@ export function AuthScreen() {
           }}
           className={`min-h-[44px] rounded-xl text-xs font-semibold transition ${
             mode === 'demo'
-              ? 'bg-[#2E7D6B] text-white shadow-sm'
+              ? 'bg-[#A2185B] text-white shadow-sm'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -75,7 +75,7 @@ export function AuthScreen() {
           }}
           className={`min-h-[44px] rounded-xl text-xs font-semibold transition ${
             mode === 'login'
-              ? 'bg-[#2E7D6B] text-white shadow-sm'
+              ? 'bg-[#A2185B] text-white shadow-sm'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -89,7 +89,7 @@ export function AuthScreen() {
           }}
           className={`min-h-[44px] rounded-xl text-xs font-semibold transition ${
             mode === 'signup'
-              ? 'bg-[#2E7D6B] text-white shadow-sm'
+              ? 'bg-[#A2185B] text-white shadow-sm'
               : 'text-[#5C6B73] dark:text-[#9BA8B4]'
           }`}
         >
@@ -98,10 +98,10 @@ export function AuthScreen() {
       </div>
 
       {/* Card */}
-      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-6 shadow-sm border border-[#E5E0D5] dark:border-[#263241]">
+      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-6 shadow-sm border border-[#E8DCE3] dark:border-[#263241]">
         {mode === 'demo' ? (
           <form onSubmit={handleDemoSubmit} className="space-y-4">
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#2E7D6B]/10 text-[#2E7D6B] dark:text-[#7CD4BE] text-xs leading-relaxed">
+            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] text-xs leading-relaxed">
               <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
                 جرّب جميع ميزات «رفيق» فوراً دون الحاجة لمفاتيح سحابية (يعمل بالكامل محلياً مع IndexedDB
@@ -120,7 +120,7 @@ export function AuthScreen() {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
                   placeholder="مثال: أحمد"
                 />
               </div>
@@ -137,7 +137,7 @@ export function AuthScreen() {
                   required
                   value={partnerName}
                   onChange={(e) => setPartnerName(e.target.value)}
-                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
                   placeholder="مثال: سارة"
                 />
               </div>
@@ -146,7 +146,7 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] rounded-xl bg-[#2E7D6B] hover:bg-[#256758] text-white font-semibold text-sm flex items-center justify-center gap-2 transition active:scale-[0.99]"
+              className="w-full min-h-[48px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white font-semibold text-sm flex items-center justify-center gap-2 transition active:scale-[0.99]"
             >
               <span>ابدأ رحلتكما الآن</span>
               <ArrowLeft className="w-4 h-4" />
@@ -155,7 +155,7 @@ export function AuthScreen() {
             <button
               type="button"
               onClick={() => void loginDemo(fullName, '', false)}
-              className="w-full min-h-[44px] rounded-xl border border-[#E5E0D5] dark:border-[#2A3747] text-xs font-medium text-[#5C6B73] dark:text-[#9BA8B4] hover:bg-[#F7F5F0] dark:hover:bg-[#121820] transition"
+              className="w-full min-h-[44px] rounded-xl border border-[#E8DCE3] dark:border-[#2A3747] text-xs font-medium text-[#5C6B73] dark:text-[#9BA8B4] hover:bg-[#FAF7F9] dark:hover:bg-[#121820] transition"
             >
               الدخول لتجربة شاشة الربط الزوجي (كود الدعوة)
             </button>
@@ -163,7 +163,7 @@ export function AuthScreen() {
         ) : (
           <form onSubmit={handleCloudSubmit} className="space-y-4">
             {!isSupabaseConfigured && (
-              <div className="p-3 rounded-xl bg-[#D4A373]/15 text-[#8A5A2B] dark:text-[#E6BE94] text-xs leading-relaxed">
+              <div className="p-3 rounded-xl bg-[#2DAAE1]/15 text-[#1B7EA8] dark:text-[#7AD2F6] text-xs leading-relaxed">
                 للتسجيل السحابي، أضف <code>VITE_SUPABASE_URL</code> و{' '}
                 <code>VITE_SUPABASE_ANON_KEY</code> في ملف <code>.env</code> ثم نفّذ{' '}
                 <code>supabase/schema.sql</code>.
@@ -182,7 +182,7 @@ export function AuthScreen() {
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+                    className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
                     placeholder="الاسم المعروض للشريك"
                   />
                 </div>
@@ -200,7 +200,7 @@ export function AuthScreen() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
                   placeholder="name@example.com"
                 />
               </div>
@@ -218,7 +218,7 @@ export function AuthScreen() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#F7F5F0] dark:bg-[#121820] border border-[#E5E0D5] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#2E7D6B]"
+                  className="w-full min-h-[48px] pr-10 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm focus:outline-none focus:border-[#A2185B]"
                   placeholder="••••••••"
                 />
               </div>
@@ -233,7 +233,7 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[48px] rounded-xl bg-[#2E7D6B] hover:bg-[#256758] text-white font-semibold text-sm transition"
+              className="w-full min-h-[48px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white font-semibold text-sm transition"
             >
               {mode === 'signup' ? 'إنشاء حساب' : 'تسجيل الدخول'}
             </button>
@@ -244,7 +244,7 @@ export function AuthScreen() {
                 const err = await signInWithGoogle();
                 if (err) setError(err);
               }}
-              className="w-full min-h-[48px] rounded-xl border border-[#E5E0D5] dark:border-[#2A3747] text-sm font-medium hover:bg-[#F7F5F0] dark:hover:bg-[#121820] transition"
+              className="w-full min-h-[48px] rounded-xl border border-[#E8DCE3] dark:border-[#2A3747] text-sm font-medium hover:bg-[#FAF7F9] dark:hover:bg-[#121820] transition"
             >
               المتابعة باستخدام حساب Google
             </button>

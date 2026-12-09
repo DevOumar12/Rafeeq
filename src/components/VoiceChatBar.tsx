@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, PhoneOff, Volume2, VolumeX } from 'lucide-react';
 import { triggerHaptic } from '../lib/hardware';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -87,7 +87,7 @@ export function VoiceChatBar() {
   const isActive = status === 'connecting' || status === 'connected' || status === 'local_preview';
 
   return (
-    <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-3.5 shadow-sm border border-[#E5E0D5] dark:border-[#263241] space-y-2.5">
+    <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-3.5 shadow-sm border border-[#E8DCE3] dark:border-[#263241] space-y-2.5">
       {/* Hidden audio element for partner's voice stream */}
       <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
@@ -97,9 +97,9 @@ export function VoiceChatBar() {
             className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition ${
               isActive
                 ? localSpeaking
-                  ? 'bg-[#2E7D6B] text-white ring-4 ring-[#2E7D6B]/30'
-                  : 'bg-[#2E7D6B]/15 text-[#2E7D6B] dark:text-[#7CD4BE]'
-                : 'bg-[#F7F5F0] dark:bg-[#121820] text-[#5C6B73]'
+                  ? 'bg-[#A2185B] text-white ring-4 ring-[#A2185B]/30'
+                  : 'bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2]'
+                : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73]'
             }`}
           >
             {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
@@ -136,7 +136,7 @@ export function VoiceChatBar() {
           <button
             type="button"
             onClick={() => void handleJoinVoice()}
-            className="min-h-[44px] px-4 rounded-xl bg-[#2E7D6B] hover:bg-[#256758] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition"
+            className="min-h-[44px] px-4 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition"
           >
             <Mic className="w-4 h-4" />
             <span>فتح المايك</span>
@@ -148,8 +148,8 @@ export function VoiceChatBar() {
               onClick={handleToggleMute}
               className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition ${
                 isMuted
-                  ? 'bg-[#D4A373]/25 text-[#8A5A2B] dark:text-[#E6BE94]'
-                  : 'bg-[#2E7D6B]/15 text-[#2E7D6B] dark:text-[#7CD4BE]'
+                  ? 'bg-[#2DAAE1]/25 text-[#1B7EA8] dark:text-[#7AD2F6]'
+                  : 'bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2]'
               }`}
               title={isMuted ? 'إلغاء كتم المايك' : 'كتم المايك'}
               aria-label={isMuted ? 'إلغاء كتم المايك' : 'كتم المايك'}
@@ -162,8 +162,8 @@ export function VoiceChatBar() {
               onClick={() => setSpeakerMuted((s) => !s)}
               className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition ${
                 speakerMuted
-                  ? 'bg-[#EFECE4] dark:bg-[#121820] text-[#8C98A0]'
-                  : 'bg-[#F7F5F0] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]'
+                  ? 'bg-[#F1EBF0] dark:bg-[#121820] text-[#8C98A0]'
+                  : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]'
               }`}
               title={speakerMuted ? 'تشغيل السماعة' : 'كتم السماعة'}
               aria-label={speakerMuted ? 'تشغيل السماعة' : 'كتم السماعة'}
@@ -190,8 +190,8 @@ export function VoiceChatBar() {
           <span
             className={`text-[11px] px-2.5 py-1 rounded-full font-semibold transition ${
               localSpeaking
-                ? 'bg-[#2E7D6B] text-white'
-                : 'bg-[#F7F5F0] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]'
+                ? 'bg-[#A2185B] text-white'
+                : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]'
             }`}
           >
             {user?.fullName ?? 'أنت'} {isMuted ? '(مكتوم)' : localSpeaking ? '🔊' : '•'}
@@ -200,8 +200,8 @@ export function VoiceChatBar() {
           <span
             className={`text-[11px] px-2.5 py-1 rounded-full font-semibold transition ${
               remoteSpeaking
-                ? 'bg-[#D4A373] text-[#1C252C]'
-                : 'bg-[#F7F5F0] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]'
+                ? 'bg-[#2DAAE1] text-[#1C252C]'
+                : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4]'
             }`}
           >
             {partner?.fullName ?? 'شريكك'}{' '}

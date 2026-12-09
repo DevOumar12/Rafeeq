@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+﻿import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -16,8 +16,8 @@ export default defineConfig({
         description: 'تطبيق ويب تقدمي لتعزيز الالتزام اليومي بالأذكار والعبادات وبناء العادات بين الزوجين',
         lang: 'ar',
         dir: 'rtl',
-        theme_color: '#2E7D6B',
-        background_color: '#F7F5F0',
+        theme_color: '#A2185B',
+        background_color: '#FAF7F9',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
