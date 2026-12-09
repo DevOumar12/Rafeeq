@@ -8,6 +8,7 @@ import {
   Dices,
   Gamepad2,
   Globe,
+  Lock,
   Mic,
   RotateCcw,
   Sparkles,
@@ -470,14 +471,16 @@ export function GamesView() {
     return s;
   }, []);
 
-  const homeStretchP0 = useMemo(
-    () => new Set(HOME_STRETCH_COORDS[0].map(([r, c]) => `${r},${c}`)),
-    []
-  );
-  const homeStretchP1 = useMemo(
-    () => new Set(HOME_STRETCH_COORDS[1].map(([r, c]) => `${r},${c}`)),
-    []
-  );
+  const homeStretchP0 = useMemo(() => {
+    const map = new Map<string, number>();
+    HOME_STRETCH_COORDS[0].forEach(([r, c], idx) => map.set(`${r},${c}`, idx + 1));
+    return map;
+  }, []);
+  const homeStretchP1 = useMemo(() => {
+    const map = new Map<string, number>();
+    HOME_STRETCH_COORDS[1].forEach(([r, c], idx) => map.set(`${r},${c}`, idx + 1));
+    return map;
+  }, []);
 
   const tokensByCell = useMemo(() => {
     const map = new Map<string, typeof game.tokens>();
@@ -536,7 +539,7 @@ export function GamesView() {
                   </span>
                 </div>
                 <p className="text-xs text-[#5C6B73] dark:text-[#96A2BC] mt-1 leading-relaxed">
-                  هزّ كأس النرد ليخرج 3 أحجار نرد • إذا ظهر 6 (سيس) تلعب مجدداً!
+                  3 أحجار نرد داخل الكأس • الدخول بـ 1، الفوز بالتسلسل 1←6، و6 يمنحك رمية إضافية!
                 </p>
               </div>
             </div>
@@ -594,7 +597,7 @@ export function GamesView() {
           <div>
             <h2 className="text-base font-bold">Six (سيس)</h2>
             <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
-              3 أحجار نرد داخل الكأس • 6 يمنحك رمية إضافية
+              الدخول بـ 1 • النهاية 1←6 • قاتلة القطعة تُقفل لبقية الرمية
             </p>
           </div>
         </div>
@@ -769,8 +772,11 @@ export function GamesView() {
             const isP1Start = r === 6 && c === 1;
             const isP0Start = r === 8 && c === 13;
             const isSafe = safeCoordSet.has(key);
-            const isP0Stretch = homeStretchP0.has(key);
-            const isP1Stretch = homeStretchP1.has(key);
+            const p0Step = homeStretchP0.get(key);
+            const p1Step = homeStretchP1.get(key);
+            const isP0Stretch = p0Step !== undefined;
+            const isP1Stretch = p1Step !== undefined;
+            const stretchStepNum = p0Step ?? p1Step;
 
             let cellBg = 'bg-[#FCFBF8] dark:bg-[#181F33]';
             if (inTopLeft) cellBg = 'bg-[#2DAAE1]/25 dark:bg-[#2DAAE1]/20';
@@ -795,8 +801,17 @@ export function GamesView() {
                   <Star className="w-3 h-3 text-[#8C98A0]/70 fill-current" />
                 )}
 
+                {stretchStepNum !== undefined && cellTokens.length === 0 && (
+                  <span className="text-[9px] font-bold text-[#1C252C]/55 dark:text-white/55 select-none">
+                    {stretchStepNum}
+                  </span>
+                )}
+
                 {r === 7 && c === 7 && (
-                  <Crown className="w-4 h-4 text-[#2DAAE1] fill-[#2DAAE1]/30" />
+                  <div className="flex flex-col items-center justify-center leading-none">
+                    <Crown className="w-3.5 h-3.5 text-[#2DAAE1] fill-[#2DAAE1]/30" />
+                    <span className="text-[7px] font-bold text-[#A2185B] dark:text-[#F279B2]">6</span>
+                  </div>
                 )}
 
                 {((r === 1 || r === 3) && (c === 1 || c === 3)) ||
@@ -805,6 +820,11 @@ export function GamesView() {
                 ) : null}
 
                 {cellTokens.map((token, tIdx) => {
+                  const isLockedThisRoll =
+                    game.hasRolled &&
+                    token.player === game.currentTurn &&
+                    game.lockedTokenIdsThisRoll.includes(token.id);
+
                   const isMovable =
                     isMyTurn &&
                     token.player === game.currentTurn &&
@@ -826,13 +846,16 @@ export function GamesView() {
                       className={`relative z-10 w-[82%] h-[82%] rounded-full border-2 border-white shadow-md flex items-center justify-center text-[9px] font-bold text-white transition-transform ${offsetClass} ${
                         token.player === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
                       } ${
-                        isMovable
-                          ? 'ring-2 ring-[#2DAAE1] scale-110 animate-bounce cursor-pointer z-20'
-                          : 'cursor-default'
+                        isLockedThisRoll
+                          ? 'opacity-65 ring-2 ring-amber-400 cursor-not-allowed'
+                          : isMovable
+                            ? 'ring-2 ring-[#2DAAE1] scale-110 animate-bounce cursor-pointer z-20'
+                            : 'cursor-default'
                       }`}
                       aria-label={`قطعة ${token.id + 1}`}
+                      title={isLockedThisRoll ? 'مقفلة لبقية هذه الرمية بعد القتل' : undefined}
                     >
-                      {token.id + 1}
+                      {isLockedThisRoll ? <Lock className="w-2.5 h-2.5" /> : token.id + 1}
                     </button>
                   );
                 })}
@@ -930,7 +953,12 @@ export function GamesView() {
                   !used &&
                   game.hasRolled &&
                   isMyTurn &&
-                  getMovableTokenIdsForDie(game.tokens, game.currentTurn, val).length > 0;
+                  getMovableTokenIdsForDie(
+                    game.tokens,
+                    game.currentTurn,
+                    val,
+                    game.lockedTokenIdsThisRoll
+                  ).length > 0;
 
                 return (
                   <DiceFace
