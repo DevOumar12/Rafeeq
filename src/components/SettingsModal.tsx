@@ -1,5 +1,16 @@
 ﻿import { useState } from 'react';
-import { Bell, Cloud, LogOut, Monitor, Moon, Sun, WifiOff, X } from 'lucide-react';
+import {
+  Bell,
+  BookOpen,
+  ChevronRight,
+  Cloud,
+  Copy,
+  Link2,
+  LogOut,
+  Palette,
+  User,
+  WifiOff,
+} from 'lucide-react';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -16,13 +27,32 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ open, onClose }: SettingsModalProps) {
-  const { user, partner, couple, theme, setTheme, isOnline, isDemoMode, pendingSyncCount, signOut } =
-    useRafeekStore();
+  const {
+    user,
+    partner,
+    couple,
+    theme,
+    setTheme,
+    quranWird,
+    updateQuranWird,
+    isOnline,
+    isDemoMode,
+    pendingSyncCount,
+    signOut,
+    showToast,
+  } = useRafeekStore();
+
   const [notifPerm, setNotifPerm] = useState(getNotificationPermission());
 
   if (!open) return null;
 
-  const handleEnableNotifications = async () => {
+  const notifEnabled = notifPerm === 'granted';
+
+  const handleToggleNotifications = async () => {
+    if (notifEnabled) {
+      showToast('الإشعارات مفعّلة حالياً من إعدادات المتصفح 🔔', 'info');
+      return;
+    }
     const res = await requestNotificationPermission();
     setNotifPerm(res);
     if (res === 'granted') {
@@ -33,103 +63,211 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     }
   };
 
+  const handleCopyInviteCode = async () => {
+    if (!couple?.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(couple.inviteCode);
+      showToast('تم نسخ رمز الربط الزوجي ✨', 'info');
+    } catch {
+      showToast(`رمز الربط: ${couple.inviteCode}`, 'info');
+    }
+  };
+
+  const cycleWirdGoal = () => {
+    const goals = [2, 4, 10, 20];
+    const nextIdx = (goals.indexOf(quranWird.dailyGoalPages) + 1) % goals.length;
+    const nextGoal = goals[nextIdx];
+    void updateQuranWird({ dailyGoalPages: nextGoal });
+    showToast(`تم ضبط هدف الورد اليومي على ${nextGoal} صفحات`, 'info');
+  };
+
+  const themeLabels: Record<ThemeMode, string> = {
+    light: 'نهاري',
+    dark: 'ليلي',
+    system: 'تلقائي',
+  };
+
+  const cycleTheme = () => {
+    const order: ThemeMode[] = ['dark', 'light', 'system'];
+    const next = order[(order.indexOf(theme) + 1) % order.length];
+    setTheme(next);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-[#1B2430] rounded-3xl p-6 shadow-xl space-y-5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold">الإعدادات</h3>
-          <button type="button" onClick={onClose} className="p-2 text-[#8C98A0]" aria-label="إغلاق">
-            <X className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 bg-[#FAF7F9] dark:bg-[#0F1423] overflow-y-auto">
+      <div className="max-w-lg mx-auto min-h-screen flex flex-col">
+        {/* Top Native Header (Reference Screenshot 2) */}
+        <header className="sticky top-0 z-10 bg-[#FAF7F9]/95 dark:bg-[#0F1423]/95 backdrop-blur-md px-4 py-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-10 h-10 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center text-[#1C252C] dark:text-white transition"
+            aria-label="رجوع"
+          >
+            <ChevronRight className="w-6 h-6" />
           </button>
-        </div>
+          <h2 className="text-lg font-bold text-[#1C252C] dark:text-white">الإعدادات</h2>
+        </header>
 
-        {/* Account & Couple Info */}
-        <div className="p-4 rounded-2xl bg-[#FAF7F9] dark:bg-[#121820] space-y-1">
-          <p className="text-sm font-bold">{user?.fullName}</p>
-          <p className="text-xs text-[#5C6B73] dark:text-[#9BA8B4]">
-            مرتبط مع: {partner?.fullName ?? 'في انتظار الشريك'}
-            {couple?.inviteCode ? ` • رمز الغرفة: ${couple.inviteCode}` : ''}
-          </p>
-          <div className="pt-1 flex items-center gap-2 text-[11px] text-[#A2185B] dark:text-[#F279B2]">
-            {isOnline ? <Cloud className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            <span>
-              {isDemoMode
-                ? 'وضع محلي (IndexedDB Offline-First)'
-                : isSupabaseConfigured
-                  ? isOnline
-                    ? 'متصل بسحابة Supabase Realtime'
-                    : `وضع عدم الاتصال (${pendingSyncCount} عناصر بانتظار المزامنة)`
-                  : 'وضع محلي'}
-            </span>
-          </div>
-        </div>
-
-        {/* Theme Switcher (FR-UI-03) */}
-        <div>
-          <p className="text-xs font-bold text-[#5C6B73] dark:text-[#9BA8B4] mb-2">المظهر</p>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                ['light', 'نهاري', Sun],
-                ['dark', 'ليلي', Moon],
-                ['system', 'تلقائي', Monitor],
-              ] as [ThemeMode, string, typeof Sun][]
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTheme(id)}
-                className={`min-h-[48px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                  theme === id
-                    ? 'bg-[#A2185B] text-white border-[#A2185B]'
-                    : 'bg-[#FAF7F9] dark:bg-[#121820] border-[#E8DCE3] dark:border-[#2A3747]'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Notifications (FR-CM-02, FR-IN-02) */}
-        <div className="flex items-center justify-between p-4 rounded-2xl bg-[#FAF7F9] dark:bg-[#121820]">
-          <div className="flex items-center gap-2.5">
-            <Bell className="w-5 h-5 text-[#A2185B]" />
-            <div>
-              <p className="text-xs font-bold">إشعارات التشجيع الفورية</p>
-              <p className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">
-                {notifPerm === 'granted'
-                  ? 'مفعّلة وجاهزة'
-                  : notifPerm === 'denied'
-                    ? 'مرفوضة من إعدادات المتصفح'
-                    : 'تفعيل تنبيهات إنجاز الشريك'}
-              </p>
+        <div className="px-4 pb-10 space-y-5">
+          {/* Group 1: Account, Appearance & Wird */}
+          <div className="rounded-2xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] divide-y divide-[#EFE5EB] dark:divide-[#232D47] overflow-hidden shadow-sm">
+            {/* Account Row */}
+            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span className="w-9 h-9 rounded-full bg-[#34C759] text-white flex items-center justify-center shrink-0">
+                  <User className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#1C252C] dark:text-white truncate">
+                    {user?.fullName ?? 'المستخدم'}
+                  </p>
+                  <p className="text-[11px] text-[#6C7A82] dark:text-[#8E9BB5] truncate">
+                    مرتبط مع: {partner?.fullName ?? 'في انتظار الشريك'}
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
-          {notifPerm !== 'granted' && notifPerm !== 'unsupported' && (
+
+            {/* Couple Invite Code Row */}
+            {couple?.inviteCode && (
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteCode()}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span className="w-9 h-9 rounded-full bg-[#A2185B] text-white flex items-center justify-center shrink-0">
+                    <Link2 className="w-4 h-4" />
+                  </span>
+                  <span className="text-sm font-semibold text-[#1C252C] dark:text-white">
+                    رمز الغرفة الزوجية
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2DAAE1]">
+                  <span>{couple.inviteCode}</span>
+                  <Copy className="w-3.5 h-3.5" />
+                </span>
+              </button>
+            )}
+
+            {/* Theme Row */}
             <button
               type="button"
-              onClick={() => void handleEnableNotifications()}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#A2185B] text-white text-xs font-bold"
+              onClick={cycleTheme}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition"
             >
-              تفعيل
+              <div className="flex items-center gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#F59E0B] text-white flex items-center justify-center shrink-0">
+                  <Palette className="w-4 h-4" />
+                </span>
+                <span className="text-sm font-semibold text-[#1C252C] dark:text-white">المظهر</span>
+              </div>
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#FAF7F9] dark:bg-[#0F1423] text-[#5C6B73] dark:text-[#9AA7C2]">
+                {themeLabels[theme]}
+              </span>
             </button>
-          )}
-        </div>
 
-        {/* Sign Out */}
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            void signOut();
-          }}
-          className="w-full min-h-[48px] rounded-xl border border-[#E8DCE3] dark:border-[#2A3747] text-[#B55447] dark:text-[#F09A8E] text-xs font-bold flex items-center justify-center gap-2"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>تسجيل الخروج</span>
-        </button>
+            {/* Daily Quran Wird Goal Row */}
+            <button
+              type="button"
+              onClick={cycleWirdGoal}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition"
+            >
+              <div className="flex items-center gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#2DAAE1] text-white flex items-center justify-center shrink-0">
+                  <BookOpen className="w-4 h-4" />
+                </span>
+                <span className="text-sm font-semibold text-[#1C252C] dark:text-white">
+                  هدف الورد القرآني
+                </span>
+              </div>
+              <span className="text-xs font-bold text-[#2DAAE1]">
+                {quranWird.dailyGoalPages} صفحات / يوم
+              </span>
+            </button>
+
+            {/* Cloud Sync Status Row */}
+            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#8E8E93] text-white flex items-center justify-center shrink-0">
+                  {isOnline ? <Cloud className="w-4 h-4" /> : <WifiOff className="w-4 h-4" />}
+                </span>
+                <span className="text-sm font-semibold text-[#1C252C] dark:text-white">
+                  المزامنة السحابية
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold text-[#6C7A82] dark:text-[#8E9BB5]">
+                {isDemoMode
+                  ? 'محلي'
+                  : isSupabaseConfigured
+                    ? isOnline
+                      ? 'متصل (Supabase)'
+                      : `غير متصل (${pendingSyncCount})`
+                    : 'محلي'}
+              </span>
+            </div>
+          </div>
+
+          {/* Group 2: Notifications & Account Actions (Reference Screenshot 2) */}
+          <div className="rounded-2xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] divide-y divide-[#EFE5EB] dark:divide-[#232D47] overflow-hidden shadow-sm">
+            {/* Native Toggle Switch Row */}
+            <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#EF4444] text-white flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-[#1C252C] dark:text-white">
+                    تفعيل التنبيهات
+                  </p>
+                  <p className="text-[11px] text-[#6C7A82] dark:text-[#8E9BB5]">
+                    {notifEnabled
+                      ? 'مفعّلة وجاهزة لإشعارات شريكك'
+                      : notifPerm === 'denied'
+                        ? 'مرفوضة من إعدادات المتصفح'
+                        : 'إشعارات التشجيع والإنجاز الفورية'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notifEnabled}
+                onClick={() => void handleToggleNotifications()}
+                className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                  notifEnabled ? 'bg-[#34C759]' : 'bg-[#D4DCE6] dark:bg-[#2C3757]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${
+                    notifEnabled ? 'left-0.5' : 'right-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Sign Out Row */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                void signOut();
+              }}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-right hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition"
+            >
+              <div className="flex items-center gap-3.5">
+                <span className="w-9 h-9 rounded-full bg-[#E11D48] text-white flex items-center justify-center shrink-0">
+                  <LogOut className="w-4 h-4" />
+                </span>
+                <span className="text-sm font-semibold text-[#E11D48] dark:text-[#FB7185]">
+                  تسجيل الخروج
+                </span>
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -97,7 +97,7 @@ export function App() {
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col">
       {/* Top Bar (SRS 6.1.1 Wireframe) */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F9]/90 dark:bg-[#121820]/90 backdrop-blur-md px-4 pt-4 pb-3 border-b border-[#E8DCE3]/70 dark:border-[#263241]/70">
+      <header className="sticky top-0 z-30 bg-[#FAF7F9]/92 dark:bg-[#0F1423]/92 backdrop-blur-md px-4 pt-3.5 pb-3 border-b border-[#E8DCE3]/70 dark:border-[#232D47]/80">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="shrink-0 dark:bg-[#FAF7F9]/95 dark:px-1.5 dark:py-1 dark:rounded-xl">
@@ -193,7 +193,7 @@ export function App() {
       {/* Fixed Bottom Navigation Bar (SRS 6.1.1 & 9.1) */}
       <nav
         aria-label="التنقل الرئيسي"
-        className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#1B2430]/95 backdrop-blur-md border-t border-[#E8DCE3] dark:border-[#263241] pb-safe"
+        className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#141A2E]/95 backdrop-blur-md border-t border-[#E8DCE3] dark:border-[#232D47] pb-safe"
       >
         <div className="max-w-lg mx-auto grid grid-cols-6 px-1 pt-2">
           {navItems.map(({ id, label, icon: Icon }) => {

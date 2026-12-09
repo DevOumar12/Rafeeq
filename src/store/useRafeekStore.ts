@@ -95,6 +95,7 @@ interface RafeekState {
   resetAdhkarGroup: (group: AdhkarGroupId) => Promise<void>;
   updateQuranWird: (patch: Partial<QuranWird>) => Promise<void>;
   incrementTasbih: (presetId?: string) => Promise<void>;
+  decrementTasbih: (presetId?: string) => Promise<void>;
   resetTasbihRound: (presetId?: string) => Promise<void>;
   setActiveTasbih: (presetId: string) => void;
   addTasbihPreset: (phrase: string, target: number) => Promise<void>;
@@ -1006,6 +1007,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
         ...target,
         count: nextCount,
         totalLifetime: target.totalLifetime + 1,
+        lastUsedAt: new Date().toISOString(),
       };
 
       set({
@@ -1016,6 +1018,25 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       if (reachedTarget) {
         get().showToast(`أتممت ${target.target} من "${target.phrase}" 🌿`, 'warm');
       }
+    },
+
+    decrementTasbih: async (presetId) => {
+      const id = presetId ?? get().activeTasbihId;
+      const list = get().tasbihPresets;
+      const target = list.find((p) => p.id === id);
+      if (!target || target.count <= 0) return;
+
+      triggerHaptic(10);
+      const updated: TasbihPreset = {
+        ...target,
+        count: Math.max(0, target.count - 1),
+        totalLifetime: Math.max(0, target.totalLifetime - 1),
+      };
+
+      set({
+        tasbihPresets: list.map((p) => (p.id === id ? updated : p)),
+      });
+      await offlineDb.saveTasbihPreset(updated);
     },
 
     resetTasbihRound: async (presetId) => {

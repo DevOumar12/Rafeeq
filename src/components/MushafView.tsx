@@ -3,16 +3,11 @@ import {
   Bookmark,
   BookmarkCheck,
   BookOpen,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  List,
-  Minus,
-  Plus,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Menu,
   Search,
-  Sparkles,
-  Target,
   X,
 } from 'lucide-react';
 import { releaseWakeLock, requestWakeLock, triggerHaptic } from '../lib/hardware';
@@ -75,6 +70,7 @@ function normalizeArabicQuery(input: string): string {
 }
 
 const FONT_SIZE_KEY = 'rafeek_mushaf_font_size';
+const FONT_STEPS = [21, 24, 28, 32] as const;
 
 export function MushafView() {
   const { quranWird, updateQuranWird, showToast } = useRafeekStore();
@@ -83,26 +79,24 @@ export function MushafView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [viewingPage, setViewingPage] = useState<number>(
-    Math.min(604, Math.max(1, quranWird.currentPage || 1))
-  );
+  const initialPage = Math.min(604, Math.max(1, quranWird.currentPage || 1));
+  const [startPage, setStartPage] = useState<number>(initialPage);
+  const [visibleCount, setVisibleCount] = useState<number>(4);
+  const [completedSessionPages, setCompletedSessionPages] = useState<number[]>([]);
+
   const [fontSize, setFontSize] = useState<number>(() => {
     const saved = Number(localStorage.getItem(FONT_SIZE_KEY));
-    return saved >= 19 && saved <= 34 ? saved : 24;
+    return FONT_STEPS.includes(saved as (typeof FONT_STEPS)[number]) ? saved : 24;
   });
-  const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  // Modals & Popovers
+  // Modals
   const [surahModalOpen, setSurahModalOpen] = useState(false);
   const [surahQuery, setSurahQuery] = useState('');
-  const [pageJumpOpen, setPageJumpOpen] = useState(false);
-  const [pageJumpInput, setPageJumpInput] = useState(String(viewingPage));
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pageJumpInput, setPageJumpInput] = useState(String(initialPage));
   const [goalModalOpen, setGoalModalOpen] = useState(false);
 
-  // Swipe tracking
-  const touchStartX = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
-  const pageCardRef = useRef<HTMLDivElement | null>(null);
+  const topAnchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -122,20 +116,14 @@ export function MushafView() {
       .finally(() => {
         if (active) setLoading(false);
       });
-
     return () => {
       active = false;
     };
   }, []);
 
-  // Keep screen awake while reading the Mushaf
   useEffect(() => {
-    let mounted = true;
-    void requestWakeLock().then((ok) => {
-      if (mounted) setWakeLockActive(ok);
-    });
+    void requestWakeLock();
     return () => {
-      mounted = false;
       void releaseWakeLock();
     };
   }, []);
@@ -144,17 +132,13 @@ export function MushafView() {
     localStorage.setItem(FONT_SIZE_KEY, String(fontSize));
   }, [fontSize]);
 
-  useEffect(() => {
-    setPageJumpInput(String(viewingPage));
-  }, [viewingPage]);
-
   const totalPages = data?.totalPages ?? 604;
-  const currentPageObj = data?.pages[viewingPage - 1] ?? null;
 
-  const currentSurah = useMemo(() => {
-    if (!data || !currentPageObj) return null;
-    return data.surahs.find((s) => s.number === currentPageObj.surahNumber) ?? data.surahs[0] ?? null;
-  }, [data, currentPageObj]);
+  const surahMap = useMemo(() => {
+    const map = new Map<number, MushafSurah>();
+    data?.surahs.forEach((s) => map.set(s.number, s));
+    return map;
+  }, [data]);
 
   const filteredSurahs = useMemo(() => {
     if (!data) return [];
@@ -165,94 +149,77 @@ export function MushafView() {
     );
   }, [data, surahQuery]);
 
-  const wirdPercent = Math.min(
-    100,
-    Math.round((quranWird.pagesReadToday / Math.max(1, quranWird.dailyGoalPages)) * 100)
-  );
-  const wirdCompleted = quranWird.pagesReadToday >= quranWird.dailyGoalPages;
-  const isBookmarkedHere = quranWird.currentPage === viewingPage;
+  const visiblePages = useMemo(() => {
+    if (!data) return [];
+    const end = Math.min(totalPages, startPage + visibleCount - 1);
+    return data.pages.slice(startPage - 1, end);
+  }, [data, startPage, visibleCount, totalPages]);
 
-  const goToPage = (target: number) => {
+  const endPage = Math.min(totalPages, startPage + visibleCount - 1);
+  const wirdCompleted = quranWird.pagesReadToday >= quranWird.dailyGoalPages;
+
+  const jumpToPage = (target: number) => {
     const clamped = Math.min(totalPages, Math.max(1, target));
-    setViewingPage(clamped);
-    pageCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setStartPage(clamped);
+    setVisibleCount(4);
+    setPageJumpInput(String(clamped));
+    topAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleCompleteCurrentPage = async () => {
-    const nextPage = Math.min(totalPages, viewingPage + 1);
-    const nextReadCount = quranWird.pagesReadToday + 1;
+  const cycleFontSize = () => {
+    const idx = FONT_STEPS.indexOf(fontSize as (typeof FONT_STEPS)[number]);
+    const next = FONT_STEPS[(idx + 1) % FONT_STEPS.length];
+    setFontSize(next);
+    triggerHaptic(10);
+  };
 
-    if (nextReadCount >= quranWird.dailyGoalPages) {
+  const handleMarkPageRead = async (pageNum: number) => {
+    const nextRead = quranWird.pagesReadToday + 1;
+    const nextBookmark = Math.min(totalPages, pageNum + 1);
+
+    if (nextRead >= quranWird.dailyGoalPages) {
       triggerHaptic([20, 40, 25]);
     } else {
       triggerHaptic(15);
     }
 
+    setCompletedSessionPages((prev) => (prev.includes(pageNum) ? prev : [...prev, pageNum]));
     await updateQuranWird({
-      currentPage: nextPage,
-      pagesReadToday: nextReadCount,
+      currentPage: nextBookmark,
+      pagesReadToday: nextRead,
     });
-    setViewingPage(nextPage);
-    pageCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleSaveBookmark = async () => {
-    triggerHaptic(15);
-    await updateQuranWird({ currentPage: viewingPage });
-    showToast(`تم حفظ علامة الوقف عند صفحة ${viewingPage} 🔖`, 'info');
+  const handleSaveBookmark = async (pageNum: number) => {
+    triggerHaptic(12);
+    await updateQuranWird({ currentPage: pageNum });
+    showToast(`تم حفظ علامة الوقف عند صفحة ${pageNum} 🔖`, 'info');
   };
 
   const handleJumpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const num = parseInt(pageJumpInput, 10);
     if (!Number.isNaN(num) && num >= 1 && num <= totalPages) {
-      goToPage(num);
-      setPageJumpOpen(false);
-    }
-  };
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchStartY.current = e.touches[0].clientY;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null || touchStartY.current === null) return;
-    const dx = e.changedTouches[0].clientX - touchStartX.current;
-    const dy = e.changedTouches[0].clientY - touchStartY.current;
-    touchStartX.current = null;
-    touchStartY.current = null;
-
-    // Horizontal swipe only (ignore vertical scrolling)
-    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-
-    // RTL book feel: swipe right -> next page, swipe left -> previous page
-    if (dx > 0 && viewingPage < totalPages) {
-      triggerHaptic(15);
-      goToPage(viewingPage + 1);
-    } else if (dx < 0 && viewingPage > 1) {
-      triggerHaptic(15);
-      goToPage(viewingPage - 1);
+      jumpToPage(num);
+      setSearchOpen(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-10 border border-[#E8DCE3] dark:border-[#263241] text-center space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] mx-auto flex items-center justify-center animate-pulse">
+      <div className="py-20 text-center space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#C9A978] mx-auto flex items-center justify-center animate-pulse">
           <BookOpen className="w-6 h-6" />
         </div>
         <p className="text-sm font-bold">جاري فتح المصحف الشريف...</p>
-        <p className="text-xs text-[#5C6B73] dark:text-[#9BA8B4]">
-          برواية ورش عن نافع • يُحفظ تلقائياً للقراءة دون إنترنت
-        </p>
+        <p className="text-xs text-[#5C6B73] dark:text-[#8E9BB5]">برواية الإمام ورش عن نافع</p>
       </div>
     );
   }
 
-  if (error || !data || !currentPageObj) {
+  if (error || !data) {
     return (
-      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-8 border border-[#E8DCE3] dark:border-[#263241] text-center space-y-3">
+      <div className="py-16 text-center space-y-3">
         <p className="text-sm font-bold text-[#A2185B]">{error ?? 'تعذر تحميل المصحف'}</p>
         <button
           type="button"
@@ -273,117 +240,74 @@ export function MushafView() {
   }
 
   return (
-    <div className="space-y-3.5" ref={pageCardRef}>
-      {/* Daily Wird Compact Progress Header */}
-      <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-3.5 shadow-sm border border-[#E8DCE3] dark:border-[#263241]">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] flex items-center justify-center shrink-0">
-              {wirdCompleted ? (
-                <CheckCircle2 className="w-5 h-5" />
-              ) : (
-                <BookOpen className="w-5 h-5" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-xs font-bold truncate">الورد القرآني اليومي</h2>
-                {wirdCompleted && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#2DAAE1]/15 text-[#1B7EA8] dark:text-[#7AD2F6]">
-                    مكتمل ✨
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">
-                قرأت {quranWird.pagesReadToday} من {quranWird.dailyGoalPages} صفحات • علامة الوقف: ص{' '}
-                {quranWird.currentPage}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setGoalModalOpen(true)}
-            className="min-h-[36px] px-2.5 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-[11px] font-semibold text-[#5C6B73] dark:text-[#9BA8B4] inline-flex items-center gap-1 shrink-0"
-          >
-            <Target className="w-3.5 h-3.5 text-[#A2185B]" />
-            <span>الهدف</span>
-          </button>
-        </div>
-
-        <div className="h-2 w-full rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-l from-[#A2185B] to-[#2DAAE1] transition-all duration-500"
-            style={{ width: `${wirdPercent}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Mushaf Controls Bar */}
-      <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#1B2430] p-2 rounded-2xl border border-[#E8DCE3] dark:border-[#263241]">
-        {/* Surah Index Button */}
-        <button
-          type="button"
-          onClick={() => setSurahModalOpen(true)}
-          className="min-h-[42px] px-3 rounded-xl bg-[#A2185B]/10 hover:bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold inline-flex items-center gap-1.5 transition"
-        >
-          <List className="w-4 h-4" />
-          <span>الفهرس</span>
-        </button>
-
-        {/* Page Jump Pill */}
-        <button
-          type="button"
-          onClick={() => setPageJumpOpen((v) => !v)}
-          className="min-h-[42px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-xs font-bold text-[#1C252C] dark:text-white inline-flex items-center gap-1.5"
-        >
-          <span>صفحة {viewingPage}</span>
-          <span className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">/ {totalPages}</span>
-        </button>
-
-        {/* Font Size & Bookmark Controls */}
+    <div ref={topAnchorRef} className="-mx-4 -mt-4 min-h-[calc(100vh-8rem)] bg-[#FFFDF8] dark:bg-[#0F1423]">
+      {/* Minimalist Top Bar (Reference Screenshot 3) */}
+      <div className="sticky top-[62px] z-20 bg-[#FFFDF8]/95 dark:bg-[#0F1423]/95 backdrop-blur-md border-b border-[#EFE5EB] dark:border-[#1E2740] px-4 py-2.5 flex items-center justify-between gap-2">
+        {/* Right controls: Surah Menu + Search/Jump */}
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setFontSize((s) => Math.max(19, s - 2))}
-            className="w-9 h-9 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4]"
-            aria-label="تصغير الخط"
+            onClick={() => setSurahModalOpen(true)}
+            className="w-10 h-10 rounded-xl text-[#1C252C] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center transition"
+            aria-label="فهرس السور"
           >
-            <Minus className="w-3.5 h-3.5" />
+            <Menu className="w-5 h-5" />
           </button>
           <button
             type="button"
-            onClick={() => setFontSize((s) => Math.min(34, s + 2))}
-            className="w-9 h-9 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4]"
-            aria-label="تكبير الخط"
+            onClick={() => setSearchOpen((v) => !v)}
+            className="w-10 h-10 rounded-xl text-[#1C252C] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center transition"
+            aria-label="الانتقال إلى صفحة"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Search className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Center Daily Wird Pill */}
+        <button
+          type="button"
+          onClick={() => setGoalModalOpen(true)}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold tabular-nums transition ${
+            wirdCompleted
+              ? 'bg-[#2DAAE1]/15 text-[#1B7EA8] dark:text-[#7AD2F6]'
+              : 'bg-[#A2185B]/10 text-[#A2185B] dark:text-[#C9A978]'
+          }`}
+        >
+          الورد: {quranWird.pagesReadToday} / {quranWird.dailyGoalPages} ص
+        </button>
+
+        {/* Left controls: Font Size (عع) + Bookmark */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={cycleFontSize}
+            className="h-10 px-2.5 rounded-xl text-[#1C252C] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 font-bold text-base tracking-tight transition"
+            title="تغيير حجم الخط"
+            aria-label="تغيير حجم الخط"
+          >
+            عع
           </button>
           <button
             type="button"
-            onClick={() => void handleSaveBookmark()}
-            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition ${
-              isBookmarkedHere
-                ? 'bg-[#2DAAE1]/15 border-[#2DAAE1]/40 text-[#1B7EA8] dark:text-[#7AD2F6]'
-                : 'bg-[#FAF7F9] dark:bg-[#121820] border-[#E8DCE3] dark:border-[#2A3747] text-[#5C6B73] dark:text-[#9BA8B4]'
-            }`}
-            title="حفظ علامة الوقف في هذه الصفحة"
+            onClick={() => void handleSaveBookmark(startPage)}
+            className="w-10 h-10 rounded-xl text-[#A2185B] dark:text-white hover:bg-black/5 dark:hover:bg-white/5 flex items-center justify-center transition"
+            title="حفظ علامة الوقف"
             aria-label="حفظ علامة الوقف"
           >
-            {isBookmarkedHere ? (
-              <BookmarkCheck className="w-4 h-4" />
+            {quranWird.currentPage === startPage ? (
+              <BookmarkCheck className="w-5 h-5 fill-current" />
             ) : (
-              <Bookmark className="w-4 h-4" />
+              <Bookmark className="w-5 h-5" />
             )}
           </button>
         </div>
       </div>
 
-      {/* Quick Page Jump Drawer */}
-      {pageJumpOpen && (
+      {/* Quick Page Jump Bar */}
+      {searchOpen && (
         <form
           onSubmit={handleJumpSubmit}
-          className="bg-white dark:bg-[#1B2430] rounded-2xl p-3 border border-[#A2185B]/30 shadow-sm flex items-center gap-2"
+          className="px-4 py-3 bg-[#FAF7F9] dark:bg-[#181F33] border-b border-[#EFE5EB] dark:border-[#232D47] flex items-center gap-2"
         >
           <input
             type="number"
@@ -391,174 +315,189 @@ export function MushafView() {
             max={totalPages}
             value={pageJumpInput}
             onChange={(e) => setPageJumpInput(e.target.value)}
-            className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-sm font-bold text-center outline-none focus:border-[#A2185B]"
-            placeholder={`1 - ${totalPages}`}
+            className="flex-1 min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#2A3554] text-sm font-bold text-center outline-none focus:border-[#2DAAE1]"
+            placeholder={`رقم الصفحة (1 - ${totalPages})`}
           />
           <button
             type="submit"
-            className="min-h-[42px] px-4 rounded-xl bg-[#A2185B] text-white text-xs font-bold"
+            className="min-h-[42px] px-4 rounded-xl bg-[#2DAAE1] text-white text-xs font-bold"
           >
             انتقال
           </button>
-          {!isBookmarkedHere && (
+          {quranWird.currentPage !== startPage && (
             <button
               type="button"
               onClick={() => {
-                goToPage(quranWird.currentPage);
-                setPageJumpOpen(false);
+                jumpToPage(quranWird.currentPage);
+                setSearchOpen(false);
               }}
-              className="min-h-[42px] px-3 rounded-xl bg-[#2DAAE1]/15 text-[#1B7EA8] dark:text-[#7AD2F6] text-xs font-bold"
+              className="min-h-[42px] px-3 rounded-xl bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold"
             >
-              علامتي (ص {quranWird.currentPage})
+              علامتي ({quranWird.currentPage})
             </button>
           )}
         </form>
       )}
 
-      {/* Ornate Mushaf Page Frame */}
-      <article
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className="relative rounded-[24px] p-1.5 bg-gradient-to-br from-[#A2185B]/25 via-[#E8DCE3] to-[#2DAAE1]/30 dark:from-[#A2185B]/35 dark:via-[#263241] dark:to-[#2DAAE1]/35 shadow-md"
-      >
-        <div className="rounded-[20px] bg-[#FFFDF7] dark:bg-[#151D27] border border-[#E8DCE3]/90 dark:border-[#2A3747] px-4 py-4 sm:px-6 sm:py-5 min-h-[460px] flex flex-col justify-between">
-          {/* Page Top Metadata */}
-          <div className="flex items-center justify-between text-[11px] pb-3 mb-3 border-b border-[#EFE5EB] dark:border-[#263241]">
-            <span className="font-mushaf text-sm text-[#A2185B] dark:text-[#F279B2]">
-              {currentSurah?.title ?? ''}
-            </span>
-            <div className="flex items-center gap-2 text-[#5C6B73] dark:text-[#9BA8B4] font-semibold">
-              <span>الجزء {getJuzFromPage(viewingPage)}</span>
-              <span>•</span>
-              <span className="text-[#1B7EA8] dark:text-[#7AD2F6]">ورش</span>
-              {wakeLockActive && (
-                <Eye className="w-3.5 h-3.5 text-[#A2185B] dark:text-[#F279B2]" />
-              )}
-            </div>
-          </div>
+      {/* Mushaf Riwaya Header */}
+      <div className="pt-5 pb-2 text-center">
+        <p className="text-sm font-semibold text-[#5C6B73] dark:text-[#D3DCF0]">
+          القرآن الكريم برواية الإمام ورش
+        </p>
+      </div>
 
-          {/* Mushaf Page Blocks */}
-          <div dir="rtl" className="flex-1 space-y-3">
-            {currentPageObj.blocks.map((block, idx) => {
-              if (block.type === 'surah') {
-                return (
-                  <div
-                    key={`surah-${idx}`}
-                    className="relative my-2 flex items-center justify-center py-2.5 select-none"
-                  >
-                    <img
-                      src="/mushaf/surah-banner.png"
-                      alt=""
-                      aria-hidden="true"
-                      className="w-full max-w-[340px] h-12 sm:h-14 object-contain opacity-90 dark:opacity-75 pointer-events-none"
-                    />
-                    <span className="font-mushaf absolute inset-0 flex items-center justify-center text-lg sm:text-xl text-[#1C252C] dark:text-[#FFFDF7] pt-0.5">
-                      {block.text}
-                    </span>
-                  </div>
-                );
-              }
-
-              if (block.type === 'basmala') {
-                return (
-                  <p
-                    key={`basmala-${idx}`}
-                    className="font-mushaf text-center text-[#A2185B] dark:text-[#F279B2] my-1.5"
-                    style={{ fontSize: `${Math.max(20, fontSize - 1)}px`, lineHeight: 1.9 }}
-                  >
-                    {block.text}
-                  </p>
-                );
-              }
-
-              return (
-                <p
-                  key={`text-${idx}`}
-                  className="font-mushaf text-[#1C252C] dark:text-[#F2F5F8] text-justify [text-align-last:center] selection:bg-[#A2185B]/20"
-                  style={{
-                    fontSize: `${fontSize}px`,
-                    lineHeight: viewingPage <= 2 ? 2.35 : 2.1,
-                  }}
-                >
-                  {block.text}
-                </p>
-              );
-            })}
-          </div>
-
-          {/* Page Footer Medallion */}
-          <div className="mt-5 pt-3 border-t border-[#EFE5EB] dark:border-[#263241] flex items-center justify-between text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">
-            <span>اسحب يميناً للتالي</span>
-            <span className="inline-flex items-center justify-center min-w-[44px] h-7 px-3 rounded-full bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] font-bold text-xs">
-              {viewingPage}
-            </span>
-            <span>ويساراً للسابق</span>
-          </div>
+      {/* Load Previous Page Button if startPage > 1 */}
+      {startPage > 1 && (
+        <div className="px-4 pb-3 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              const prev = Math.max(1, startPage - 2);
+              setStartPage(prev);
+              setVisibleCount((c) => c + (startPage - prev));
+            }}
+            className="min-h-[38px] px-4 rounded-full bg-black/5 dark:bg-white/5 text-xs font-semibold text-[#5C6B73] dark:text-[#9AA7C2] inline-flex items-center gap-1.5"
+          >
+            <ChevronUp className="w-4 h-4" />
+            <span>عرض الصفحات السابقة (ص {startPage - 1})</span>
+          </button>
         </div>
-      </article>
+      )}
 
-      {/* Page Flip + Complete Page for Wird Action Bar */}
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
-        <button
-          type="button"
-          disabled={viewingPage <= 1}
-          onClick={() => {
-            triggerHaptic(15);
-            goToPage(viewingPage - 1);
-          }}
-          className="min-h-[48px] px-3.5 rounded-2xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] text-xs font-bold flex items-center gap-1 disabled:opacity-40"
-          aria-label="الصفحة السابقة"
-        >
-          <ChevronRight className="w-4 h-4" />
-          <span>السابق</span>
-        </button>
+      {/* Continuous Vertical Mushaf Pages (Reference Screenshot 3) */}
+      <div className="px-4 sm:px-6 pb-8">
+        {visiblePages.map((pageObj) => {
+          const surahMeta = surahMap.get(pageObj.surahNumber);
+          const isMarkedDone = completedSessionPages.includes(pageObj.page);
+          const isBookmarked = quranWird.currentPage === pageObj.page;
 
-        <button
-          type="button"
-          onClick={() => void handleCompleteCurrentPage()}
-          className="min-h-[48px] px-4 rounded-2xl bg-[#A2185B] hover:bg-[#87134B] active:scale-[0.98] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 transition"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>أتممت الصفحة (+1 للورد)</span>
-        </button>
+          return (
+            <section key={pageObj.page} dir="rtl" className="pt-4 pb-2">
+              <div className="space-y-3">
+                {pageObj.blocks.map((block, idx) => {
+                  if (block.type === 'surah') {
+                    return (
+                      <h3
+                        key={`s-${pageObj.page}-${idx}`}
+                        className="font-mushaf text-center text-2xl sm:text-[26px] text-[#A2185B] dark:text-[#C9A978] pt-3 pb-1"
+                      >
+                        {block.text}
+                      </h3>
+                    );
+                  }
 
-        <button
-          type="button"
-          disabled={viewingPage >= totalPages}
-          onClick={() => {
-            triggerHaptic(15);
-            goToPage(viewingPage + 1);
-          }}
-          className="min-h-[48px] px-3.5 rounded-2xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] text-xs font-bold flex items-center gap-1 disabled:opacity-40"
-          aria-label="الصفحة التالية"
-        >
-          <span>التالي</span>
-          <ChevronLeft className="w-4 h-4" />
-        </button>
+                  if (block.type === 'basmala') {
+                    return (
+                      <p
+                        key={`b-${pageObj.page}-${idx}`}
+                        className="font-mushaf text-center text-[#1C252C] dark:text-[#E8EDF7] pb-1"
+                        style={{ fontSize: `${Math.max(20, fontSize - 1)}px`, lineHeight: 1.9 }}
+                      >
+                        {block.text}
+                      </p>
+                    );
+                  }
+
+                  return (
+                    <p
+                      key={`t-${pageObj.page}-${idx}`}
+                      className="font-mushaf text-[#1C252C] dark:text-[#F0F4FC] text-justify [text-align-last:center] selection:bg-[#2DAAE1]/20"
+                      style={{
+                        fontSize: `${fontSize}px`,
+                        lineHeight: pageObj.page <= 2 ? 2.3 : 2.08,
+                      }}
+                    >
+                      {block.text}
+                    </p>
+                  );
+                })}
+              </div>
+
+              {/* Minimalist 3-Column Page Separator (Surah | Page Number | Juz) */}
+              <div className="mt-5 pb-3 border-b border-[#E8DCE3] dark:border-[#232D47]">
+                <div className="grid grid-cols-3 items-center text-xs text-[#A2185B] dark:text-[#C9A978]">
+                  <span className="font-mushaf text-sm text-right truncate">
+                    {surahMeta?.title ?? ''}
+                  </span>
+                  <span className="text-center font-bold tabular-nums text-sm">
+                    {pageObj.page}
+                  </span>
+                  <span className="text-left font-semibold">
+                    الجزء {getJuzFromPage(pageObj.page)}
+                  </span>
+                </div>
+
+                {/* Subtle Wird & Bookmark Quick Actions */}
+                <div className="mt-2.5 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleMarkPageRead(pageObj.page)}
+                    className={`min-h-[32px] px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition ${
+                      isMarkedDone
+                        ? 'bg-[#34C759]/15 text-[#249A42] dark:text-[#4ADE80]'
+                        : 'bg-[#A2185B]/10 hover:bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2]'
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{isMarkedDone ? 'تم احتساب الصفحة للورد' : 'أتممت هذه الصفحة (+1 للورد)'}</span>
+                  </button>
+
+                  {!isBookmarked && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveBookmark(pageObj.page)}
+                      className="min-h-[32px] px-2.5 rounded-full bg-black/5 dark:bg-white/5 text-[11px] font-semibold text-[#5C6B73] dark:text-[#8E9BB5] inline-flex items-center gap-1"
+                    >
+                      <Bookmark className="w-3 h-3" />
+                      <span>وقف</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+          );
+        })}
+
+        {/* Load More Pages Seamlessly */}
+        {endPage < totalPages && (
+          <div className="pt-5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(10);
+                setVisibleCount((c) => Math.min(totalPages - startPage + 1, c + 4));
+              }}
+              className="min-h-[44px] px-6 rounded-full bg-[#181F33] dark:bg-[#181F33] text-white dark:text-[#E8EDF7] border border-[#232D47] text-xs font-bold inline-flex items-center gap-2 shadow-sm"
+            >
+              <span>متابعة القراءة (صفحة {endPage + 1})</span>
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Surah Index Modal */}
       {surahModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-md max-h-[82vh] bg-white dark:bg-[#1B2430] rounded-t-3xl sm:rounded-3xl border border-[#E8DCE3] dark:border-[#263241] flex flex-col overflow-hidden shadow-xl">
-            <div className="p-4 border-b border-[#EFE5EB] dark:border-[#263241] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full max-w-md max-h-[82vh] bg-white dark:bg-[#181F33] rounded-t-3xl sm:rounded-3xl border border-[#E8DCE3] dark:border-[#232D47] flex flex-col overflow-hidden shadow-xl">
+            <div className="p-4 border-b border-[#EFE5EB] dark:border-[#232D47] flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold">فهرس السور</h3>
-                <p className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">
-                  114 سورة • برواية ورش عن نافع
+                <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
+                  114 سورة • برواية الإمام ورش
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSurahModalOpen(false)}
-                className="w-9 h-9 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] flex items-center justify-center"
+                className="w-9 h-9 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] flex items-center justify-center"
                 aria-label="إغلاق الفهرس"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-3 border-b border-[#EFE5EB] dark:border-[#263241]">
+            <div className="p-3 border-b border-[#EFE5EB] dark:border-[#232D47]">
               <div className="relative">
                 <Search className="w-4 h-4 text-[#8C98A0] absolute right-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -566,47 +505,34 @@ export function MushafView() {
                   value={surahQuery}
                   onChange={(e) => setSurahQuery(e.target.value)}
                   placeholder="ابحث باسم السورة أو رقمها أو رقم الصفحة..."
-                  className="w-full min-h-[42px] pr-9 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747] text-xs outline-none focus:border-[#A2185B]"
+                  className="w-full min-h-[42px] pr-9 pl-3 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#2A3554] text-xs outline-none focus:border-[#2DAAE1]"
                 />
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-[#EFE5EB] dark:divide-[#263241]">
-              {filteredSurahs.map((surah) => {
-                const isCurrent = currentSurah?.number === surah.number;
-                return (
-                  <button
-                    key={surah.number}
-                    type="button"
-                    onClick={() => {
-                      goToPage(surah.page);
-                      setSurahModalOpen(false);
-                      setSurahQuery('');
-                    }}
-                    className={`w-full px-4 py-3 flex items-center justify-between text-right transition ${
-                      isCurrent
-                        ? 'bg-[#A2185B]/10'
-                        : 'hover:bg-[#FAF7F9] dark:hover:bg-[#121820]/60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`w-8 h-8 rounded-xl text-xs font-bold flex items-center justify-center ${
-                          isCurrent
-                            ? 'bg-[#A2185B] text-white'
-                            : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] dark:text-[#9BA8B4] border border-[#E8DCE3] dark:border-[#2A3747]'
-                        }`}
-                      >
-                        {surah.number}
-                      </span>
-                      <span className="font-mushaf text-lg text-[#1C252C] dark:text-white">
-                        {surah.title}
-                      </span>
-                    </div>
-                    <span className="text-xs font-semibold text-[#2DAAE1]">ص {surah.page}</span>
-                  </button>
-                );
-              })}
+            <div className="flex-1 overflow-y-auto divide-y divide-[#EFE5EB] dark:divide-[#232D47]">
+              {filteredSurahs.map((surah) => (
+                <button
+                  key={surah.number}
+                  type="button"
+                  onClick={() => {
+                    jumpToPage(surah.page);
+                    setSurahModalOpen(false);
+                    setSurahQuery('');
+                  }}
+                  className="w-full px-4 py-3 flex items-center justify-between text-right hover:bg-[#FAF7F9] dark:hover:bg-[#0F1423]/60 transition"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-[#FAF7F9] dark:bg-[#0F1423] text-[#5C6B73] dark:text-[#9AA7C2] border border-[#E8DCE3] dark:border-[#2A3554] text-xs font-bold flex items-center justify-center">
+                      {surah.number}
+                    </span>
+                    <span className="font-mushaf text-lg text-[#1C252C] dark:text-white">
+                      {surah.title}
+                    </span>
+                  </div>
+                  <span className="text-xs font-semibold text-[#C9A978]">ص {surah.page}</span>
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -614,24 +540,22 @@ export function MushafView() {
 
       {/* Daily Wird Goal Modal */}
       {goalModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#1B2430] rounded-3xl p-5 border border-[#E8DCE3] dark:border-[#263241] space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white dark:bg-[#181F33] rounded-3xl p-5 border border-[#E8DCE3] dark:border-[#232D47] space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold">هدف الورد القرآني اليومي</h3>
               <button
                 type="button"
                 onClick={() => setGoalModalOpen(false)}
-                className="w-8 h-8 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] flex items-center justify-center"
+                className="w-8 h-8 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] flex items-center justify-center"
                 aria-label="إغلاق"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <p className="text-xs text-[#5C6B73] dark:text-[#9BA8B4]">
-              اختر عدد الصفحات اليومية؛ عند إتمامها يُسجل وردك اليومي كمكتمل تلقائياً ويُحدَّث شريط التقدم لدى شريكك.
+            <p className="text-xs text-[#5C6B73] dark:text-[#8E9BB5]">
+              عند إتمام هدفك اليومي يُسجل الورد كمكتمل تلقائياً ويظهر لشريكك فوراً.
             </p>
-
             <div className="grid grid-cols-4 gap-2">
               {[2, 4, 10, 20].map((goal) => {
                 const active = quranWird.dailyGoalPages === goal;
@@ -641,13 +565,13 @@ export function MushafView() {
                     type="button"
                     onClick={() => {
                       void updateQuranWird({ dailyGoalPages: goal });
-                      showToast(`تم ضبط هدفك اليومي على ${goal} صفحات ✨`, 'success');
+                      showToast(`تم ضبط هدف الورد على ${goal} صفحات ✨`, 'success');
                       setGoalModalOpen(false);
                     }}
                     className={`min-h-[48px] rounded-xl text-xs font-bold transition ${
                       active
                         ? 'bg-[#A2185B] text-white'
-                        : 'bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747]'
+                        : 'bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#2A3554]'
                     }`}
                   >
                     {goal} ص

@@ -71,6 +71,7 @@ export interface TasbihPreset {
   target: number;
   count: number;
   totalLifetime: number;
+  lastUsedAt?: string;
 }
 
 export interface QuranWird {
