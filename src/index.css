@@ -76,3 +76,12 @@
 .animate-dice-pop {
   animation: dice-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* Custom Avatar Shapes for Six (سيس) */
+.avatar-shape-hex {
+  clip-path: polygon(50% 2%, 95% 26%, 95% 74%, 50% 98%, 5% 74%, 5% 26%);
+}
+
+.avatar-shape-shield {
+  clip-path: polygon(50% 2%, 94% 16%, 90% 66%, 50% 98%, 10% 66%, 6% 16%);
+}

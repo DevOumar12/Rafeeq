@@ -10,11 +10,16 @@ import {
   Globe,
   Lock,
   Mic,
-  RotateCcw,
+  MicOff,
+  PhoneOff,
+  Play,
+  Settings,
   Sparkles,
   Star,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -24,6 +29,7 @@ import {
   applyTokenMove,
   chooseBestAiMove,
   createInitialLudoState,
+  DEFAULT_AVATARS,
   getMovableTokenIds,
   getMovableTokenIdsForDie,
   getTokenCoords,
@@ -37,6 +43,7 @@ import {
   type LudoMode,
   type LudoPlayer,
   type LudoVariant,
+  type PlayerAvatarConfig,
 } from '../lib/ludoEngine';
 import {
   fetchOnlineLudoMatch,
@@ -45,10 +52,12 @@ import {
 } from '../lib/ludoRealtime';
 import { offlineDb } from '../lib/offlineDb';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { CoupleVoiceSession, type VoiceStatus } from '../lib/voiceChat';
 import { useRafeekStore } from '../store/useRafeekStore';
-import { VoiceChatBar } from './VoiceChatBar';
+import { PlayerAvatar, SixGameSettingsModal } from './SixGameSettingsModal';
 
 const SIX_SCORE_KEY = 'rafeek_six_scores_v1';
+const SIX_AVATAR_KEY = 'rafeek_six_my_avatar_v1';
 
 interface SixScores {
   player0: number;
@@ -95,7 +104,7 @@ function DiceFace({
       disabled={disabled || used}
       onClick={onClick}
       style={{ animationDelay: `${delayMs}ms` }}
-      className={`relative w-14 h-14 rounded-2xl p-2 grid grid-cols-3 grid-rows-3 gap-0.5 transition-all animate-dice-pop ${
+      className={`relative w-13 h-13 rounded-2xl p-2 grid grid-cols-3 grid-rows-3 gap-0.5 transition-all animate-dice-pop ${
         used
           ? 'bg-black/5 dark:bg-white/5 border border-[#E8DCE3] dark:border-[#232D47] opacity-40 scale-90 cursor-default'
           : selected
@@ -134,11 +143,10 @@ function DiceFace({
   );
 }
 
-/** Custom SVG Animated Dice Cup (كأس النرد) holding 3 dice */
 function DiceCupIcon({ cupState }: { cupState: 'idle' | 'shaking' | 'tipping' }) {
   return (
     <div
-      className={`relative w-16 h-16 flex items-center justify-center select-none ${
+      className={`relative w-14 h-14 flex items-center justify-center select-none ${
         cupState === 'shaking'
           ? 'animate-cup-shake'
           : cupState === 'tipping'
@@ -146,7 +154,7 @@ function DiceCupIcon({ cupState }: { cupState: 'idle' | 'shaking' | 'tipping' })
             : ''
       }`}
     >
-      <svg viewBox="0 0 64 64" className="w-15 h-15 drop-shadow-md">
+      <svg viewBox="0 0 64 64" className="w-13 h-13 drop-shadow-md">
         <defs>
           <linearGradient id="cupBody" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#C42573" />
@@ -159,19 +167,14 @@ function DiceCupIcon({ cupState }: { cupState: 'idle' | 'shaking' | 'tipping' })
             <stop offset="100%" stopColor="#7AD2F6" />
           </linearGradient>
         </defs>
-
-        {/* Cup Body */}
         <path
           d="M14 14 L50 14 L44 54 C43.5 57.5 40.5 59 32 59 C23.5 59 20.5 57.5 20 54 Z"
           fill="url(#cupBody)"
           stroke="#F279B2"
           strokeWidth="1.5"
         />
-        {/* Ornamental Band */}
         <path d="M16.5 26 L47.5 26" stroke="url(#cupRim)" strokeWidth="2.5" strokeLinecap="round" />
-        {/* Cup Rim Ellipse */}
         <ellipse cx="32" cy="14" rx="18" ry="5" fill="#181F33" stroke="url(#cupRim)" strokeWidth="2" />
-        {/* 3 Mini Dice Peeking Inside Cup */}
         <rect x="21" y="10" width="7" height="7" rx="1.8" fill="#FFFFFF" transform="rotate(-12 24 13)" />
         <circle cx="24.5" cy="13.5" r="1" fill="#A2185B" />
         <rect x="29" y="9" width="7" height="7" rx="1.8" fill="#FFFFFF" transform="rotate(8 32 12)" />
@@ -187,16 +190,34 @@ function DiceCupIcon({ cupState }: { cupState: 'idle' | 'shaking' | 'tipping' })
 export function GamesView() {
   const { user, partner, couple, isDemoMode, sendCheer, showToast } = useRafeekStore();
 
-  // Games Hub state: null = show Games List, 'six' = inside Six (سيس) game
-  const [selectedGame, setSelectedGame] = useState<'six' | null>(null);
+  // 3-step pro flow: 'hub' (Games list) -> 'lobby' (Pre-game setup) -> 'playing' (Clean Arena)
+  const [screen, setScreen] = useState<'hub' | 'lobby' | 'playing'>('hub');
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const canUseCloudRealtime = isSupabaseConfigured && !isDemoMode && Boolean(couple?.id && user?.id);
 
-  // Seat assignment for online mode: partner_1 is always Seat 0 (Berry), partner_2 is Seat 1 (Sky Blue)
+  // Seat assignment for online mode: partner_1 is Seat 0 (Berry), partner_2 is Seat 1 (Sky Blue)
   const myOnlineSeat: LudoPlayer = useMemo(() => {
     if (!couple || !user) return 0;
     return couple.partner1Id === user.id ? 0 : 1;
   }, [couple, user]);
+
+  // Pre-game lobby selections
+  const [selectedMode, setSelectedMode] = useState<LudoMode>(
+    canUseCloudRealtime ? 'online' : 'pass_and_play'
+  );
+  const [selectedVariant, setSelectedVariant] = useState<LudoVariant>('classic');
+
+  // My persisted Avatar (emoji + shape + color)
+  const [myAvatar, setMyAvatar] = useState<PlayerAvatarConfig>(() => {
+    try {
+      const raw = localStorage.getItem(SIX_AVATAR_KEY);
+      if (raw) return JSON.parse(raw) as PlayerAvatarConfig;
+    } catch {
+      // ignore
+    }
+    return myOnlineSeat === 0 ? DEFAULT_AVATARS[0] : DEFAULT_AVATARS[1];
+  });
 
   const [game, setGame] = useState<LudoGameState>(() =>
     createInitialLudoState(canUseCloudRealtime ? 'online' : 'pass_and_play', 'classic')
@@ -207,10 +228,96 @@ export function GamesView() {
   const [partnerOnline, setPartnerOnline] = useState(false);
   const [syncingOnline, setSyncingOnline] = useState(false);
 
+  // Integrated Voice Chat (WebRTC Mic right beside Avatar!)
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const [localSpeaking, setLocalSpeaking] = useState(false);
+  const [remoteSpeaking, setRemoteSpeaking] = useState(false);
+  const [partnerMuted, setPartnerMuted] = useState(false);
+  const voiceSessionRef = useRef<CoupleVoiceSession | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+
   const aiTimerRef = useRef<number | null>(null);
   const holdStartRef = useRef<number>(0);
   const shakeHapticRef = useRef<number | null>(null);
   const lastRecordedWinnerRef = useRef<string | null>(null);
+
+  // Clean up voice session on unmount or leaving playing screen
+  useEffect(() => {
+    if (screen !== 'playing' && voiceSessionRef.current) {
+      voiceSessionRef.current.stop();
+      voiceSessionRef.current = null;
+      setVoiceStatus('idle');
+      setIsMuted(false);
+      setPartnerMuted(false);
+    }
+  }, [screen]);
+
+  useEffect(() => {
+    return () => {
+      voiceSessionRef.current?.stop();
+      voiceSessionRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = speakerMuted;
+    }
+  }, [speakerMuted]);
+
+  const handleJoinVoice = async () => {
+    if (!user || !couple) return;
+    triggerHaptic(16);
+    setVoiceError(null);
+    setIsMuted(false);
+
+    const session = new CoupleVoiceSession({
+      coupleId: couple.id,
+      userId: user.id,
+      isInitiator: couple.partner1Id === user.id,
+      callbacks: {
+        onStatusChange: (nextStatus, err) => {
+          setVoiceStatus(nextStatus);
+          if (err !== undefined) setVoiceError(err);
+        },
+        onRemoteStream: (stream) => {
+          if (remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = stream;
+            if (stream) {
+              void remoteAudioRef.current.play().catch(() => {});
+            }
+          }
+        },
+        onLocalSpeaking: setLocalSpeaking,
+        onRemoteSpeaking: setRemoteSpeaking,
+        onPartnerMuted: setPartnerMuted,
+      },
+    });
+    voiceSessionRef.current = session;
+    await session.start(canUseCloudRealtime);
+  };
+
+  const handleLeaveVoice = () => {
+    triggerHaptic(14);
+    voiceSessionRef.current?.stop();
+    voiceSessionRef.current = null;
+    setVoiceStatus('idle');
+    setIsMuted(false);
+    setPartnerMuted(false);
+  };
+
+  const handleToggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    voiceSessionRef.current?.setMuted(next);
+    triggerHaptic(12);
+  };
+
+  const voiceActive =
+    voiceStatus === 'connecting' || voiceStatus === 'connected' || voiceStatus === 'local_preview';
 
   const playerNames: [string, string] = useMemo(() => {
     const myName = user?.fullName ?? 'أنت';
@@ -224,6 +331,23 @@ export function GamesView() {
     }
     return [myName, partnerName];
   }, [user?.fullName, partner?.fullName, game.mode, myOnlineSeat]);
+
+  // Which seat is at the bottom (YOU) and which is at the top (OPPONENT)
+  const bottomSeat: LudoPlayer = game.mode === 'online' ? myOnlineSeat : 0;
+  const topSeat: LudoPlayer = bottomSeat === 0 ? 1 : 0;
+
+  // Resolve avatars for both seats
+  const seatAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = useMemo(() => {
+    const synced = game.avatars ?? DEFAULT_AVATARS;
+    const p0 = bottomSeat === 0 ? myAvatar : synced[0];
+    const p1 =
+      game.mode === 'vs_ai'
+        ? { emoji: '🤖', shape: 'hex' as const, color: 'sky' as const }
+        : bottomSeat === 1
+          ? myAvatar
+          : synced[1];
+    return [p0, p1];
+  }, [game.avatars, game.mode, bottomSeat, myAvatar]);
 
   useEffect(() => {
     void offlineDb.getKV<SixScores>(SIX_SCORE_KEY).then((saved) => {
@@ -260,9 +384,32 @@ export function GamesView() {
     [canUseCloudRealtime, couple, user, partner?.id]
   );
 
-  // Subscribe to Supabase Realtime + Presence when inside Six (سيس) in Online mode
+  const handleChangeMyAvatar = (next: PlayerAvatarConfig) => {
+    setMyAvatar(next);
+    try {
+      localStorage.setItem(SIX_AVATAR_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    // Sync avatar immediately if currently in an online match
+    if (screen === 'playing') {
+      setGame((prev) => {
+        const currentAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = prev.avatars
+          ? [...prev.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig]
+          : [...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig];
+        currentAvatars[bottomSeat] = next;
+        const updated: LudoGameState = { ...prev, avatars: currentAvatars };
+        if (prev.mode === 'online') {
+          void pushOnlineState(updated);
+        }
+        return updated;
+      });
+    }
+  };
+
+  // Subscribe to Supabase Realtime + Presence when playing Online
   useEffect(() => {
-    if (selectedGame !== 'six' || game.mode !== 'online' || !canUseCloudRealtime || !couple || !user) {
+    if (screen !== 'playing' || game.mode !== 'online' || !canUseCloudRealtime || !couple || !user) {
       setRealtimeConnected(false);
       setPartnerOnline(false);
       return;
@@ -275,11 +422,24 @@ export function GamesView() {
       if (!active) return;
       setSyncingOnline(false);
       if (row?.state) {
-        setGame(normalizeGameState(row.state, 'online'));
+        const normalized = normalizeGameState(row.state, 'online');
+        const nextAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = normalized.avatars
+          ? [...normalized.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig]
+          : [...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig];
+        nextAvatars[myOnlineSeat] = myAvatar;
+        const withMyAvatar = { ...normalized, avatars: nextAvatars };
+        setGame(withMyAvatar);
+        void pushOnlineState(withMyAvatar);
       } else {
-        const fresh = createInitialLudoState('online', game.variant);
-        setGame(fresh);
-        void pushOnlineState(fresh);
+        const fresh = createInitialLudoState('online', selectedVariant);
+        const initAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = [...DEFAULT_AVATARS] as [
+          PlayerAvatarConfig,
+          PlayerAvatarConfig,
+        ];
+        initAvatars[myOnlineSeat] = myAvatar;
+        const withAvatars = { ...fresh, avatars: initAvatars };
+        setGame(withAvatars);
+        void pushOnlineState(withAvatars);
       }
     });
 
@@ -311,12 +471,14 @@ export function GamesView() {
       unsubscribe();
     };
   }, [
-    selectedGame,
+    screen,
     game.mode,
     canUseCloudRealtime,
     couple,
     user,
-    game.variant,
+    selectedVariant,
+    myOnlineSeat,
+    myAvatar,
     pushOnlineState,
     recordWin,
     playerNames,
@@ -357,7 +519,6 @@ export function GamesView() {
     }, 420);
   };
 
-  // Hold-to-shake Dice Cup (or quick tap to shake & spill 3 dice!)
   const handleCupPointerDown = () => {
     if (cupState !== 'idle' || game.hasRolled || !isMyTurn) return;
     holdStartRef.current = Date.now();
@@ -408,9 +569,9 @@ export function GamesView() {
     }
   };
 
-  // AI Turn Automation in vs_ai mode (handles 3 dice sequentially!)
+  // AI Turn Automation in vs_ai mode
   useEffect(() => {
-    if (selectedGame !== 'six' || game.mode !== 'vs_ai' || game.currentTurn !== 1 || game.winner !== null) {
+    if (screen !== 'playing' || game.mode !== 'vs_ai' || game.currentTurn !== 1 || game.winner !== null) {
       return;
     }
 
@@ -447,21 +608,31 @@ export function GamesView() {
     return () => {
       if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
     };
-  }, [selectedGame, game, cupState, playerNames, showToast, recordWin]);
+  }, [screen, game, cupState, playerNames, showToast, recordWin]);
 
-  const restartGame = (mode: LudoMode = game.mode, variant: LudoVariant = game.variant) => {
+  const startNewMatch = (mode: LudoMode, variant: LudoVariant) => {
     if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
     stopShakeHaptics();
     lastRecordedWinnerRef.current = null;
     setCupState('idle');
+
     const fresh = createInitialLudoState(mode, variant);
-    setGame(fresh);
+    const initAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = [...DEFAULT_AVATARS] as [
+      PlayerAvatarConfig,
+      PlayerAvatarConfig,
+    ];
+    const mySeat: LudoPlayer = mode === 'online' ? myOnlineSeat : 0;
+    initAvatars[mySeat] = myAvatar;
+    const withAvatars = { ...fresh, avatars: initAvatars };
+
+    setGame(withAvatars);
+    setScreen('playing');
     if (mode === 'online') {
-      void pushOnlineState(fresh);
+      void pushOnlineState(withAvatars);
     }
   };
 
-  // Precompute lookup maps for 15x15 board
+  // Board lookup maps
   const safeCoordSet = useMemo(() => {
     const s = new Set<string>();
     for (const idx of SAFE_TRACK_INDICES) {
@@ -495,9 +666,9 @@ export function GamesView() {
   }, [game.tokens]);
 
   // ============================================================================
-  // GAMES HUB LIST (Shown first when clicking "الألعاب")
+  // SCREEN 1: GAMES HUB LIST
   // ============================================================================
-  if (selectedGame === null) {
+  if (screen === 'hub') {
     return (
       <div className="space-y-5">
         <div className="flex items-center justify-between">
@@ -517,31 +688,28 @@ export function GamesView() {
           </span>
         </div>
 
-        {/* Featured Single Game Card: Six (سيس) */}
         <button
           type="button"
           onClick={() => {
             triggerHaptic(12);
-            setSelectedGame('six');
+            setScreen('lobby');
           }}
           className="w-full text-right rounded-3xl p-5 bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] shadow-md hover:border-[#A2185B]/50 active:scale-[0.99] transition space-y-4"
         >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#A2185B]/15 to-[#2DAAE1]/15 border border-[#A2185B]/20 flex items-center justify-center shrink-0">
-                <DiceCupIcon cupState="idle" />
+          <div className="flex items-center gap-3.5">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#A2185B]/15 to-[#2DAAE1]/15 border border-[#A2185B]/20 flex items-center justify-center shrink-0">
+              <DiceCupIcon cupState="idle" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-[#1C252C] dark:text-white">Six (سيس)</h3>
+                <span className="px-2 py-0.5 rounded-full bg-[#A2185B] text-white text-[10px] font-bold">
+                  3 نرد + كأس
+                </span>
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-bold text-[#1C252C] dark:text-white">Six (سيس)</h3>
-                  <span className="px-2 py-0.5 rounded-full bg-[#A2185B] text-white text-[10px] font-bold">
-                    3 نرد + كأس
-                  </span>
-                </div>
-                <p className="text-xs text-[#5C6B73] dark:text-[#96A2BC] mt-1 leading-relaxed">
-                  3 أحجار نرد داخل الكأس • الدخول بـ 6، الفوز بالتسلسل 1←6، و6 يمنحك رمية إضافية!
-                </p>
-              </div>
+              <p className="text-xs text-[#5C6B73] dark:text-[#96A2BC] mt-1 leading-relaxed">
+                الدخول بـ 6، الفوز بالتسلسل 1←6، و6 يمنحك رمية إضافية!
+              </p>
             </div>
           </div>
 
@@ -556,7 +724,7 @@ export function GamesView() {
             </span>
             <span className="px-2.5 py-1 rounded-full bg-[#FAF7F9] dark:bg-[#0F1423] text-[#5C6B73] dark:text-[#96A2BC] inline-flex items-center gap-1">
               <Dices className="w-3.5 h-3.5 text-[#34C759]" />
-              <span>كأس بـ 3 أحجار نرد</span>
+              <span>تخصيص الأفاتار</span>
             </span>
           </div>
 
@@ -565,7 +733,7 @@ export function GamesView() {
               النتيجة: {scores.player0} — {scores.player1}
             </span>
             <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#A2185B] text-white text-xs font-bold">
-              <span>العب الآن</span>
+              <span>إعداد المباراة</span>
               <ChevronLeft className="w-4 h-4" />
             </span>
           </div>
@@ -575,184 +743,321 @@ export function GamesView() {
   }
 
   // ============================================================================
-  // INSIDE GAME: Six (سيس)
+  // SCREEN 2: PRE-GAME LOBBY (Choose Mode, Variant & Customize Avatar BEFORE Playing)
   // ============================================================================
-  const p0HomeCount = game.tokens.filter((t) => t.player === 0 && t.progress === 56).length;
-  const p1HomeCount = game.tokens.filter((t) => t.player === 1 && t.progress === 56).length;
+  if (screen === 'lobby') {
+    const modeOptions: { id: LudoMode; title: string; desc: string; icon: typeof Globe }[] = [
+      {
+        id: 'online',
+        title: 'أونلاين مع شريكك',
+        desc: 'مزامنة لحظية + مايك صوتي مباشر',
+        icon: Globe,
+      },
+      {
+        id: 'pass_and_play',
+        title: 'نفس الجهاز',
+        desc: 'العبوا معاً بالتناوب على هاتف واحد',
+        icon: Users,
+      },
+      {
+        id: 'vs_ai',
+        title: 'ضد الذكاء الاصطناعي',
+        desc: 'تحدَّ رفيق الذكي في جولة ممتعة',
+        icon: Bot,
+      },
+    ];
+
+    return (
+      <div className="space-y-5">
+        {/* Lobby Header */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setScreen('hub')}
+              className="w-10 h-10 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center"
+              aria-label="رجوع لقائمة الألعاب"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+            <div>
+              <h2 className="text-base font-bold">إعداد لعبة Six (سيس)</h2>
+              <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
+                اختر نوع اللعب وأفاتارك قبل البدء
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="w-10 h-10 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center text-[#A2185B] dark:text-[#F279B2]"
+            aria-label="إعدادات الأفاتار"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* My Avatar Preview Card */}
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="w-full rounded-2xl p-4 bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-between gap-3 hover:border-[#A2185B]/40 transition text-right"
+        >
+          <div className="flex items-center gap-3.5">
+            <PlayerAvatar config={myAvatar} size="md" activeTurn />
+            <div>
+              <p className="text-sm font-bold text-[#1C252C] dark:text-white">
+                {user?.fullName ?? 'أنت'}
+              </p>
+              <p className="text-xs text-[#5C6B73] dark:text-[#8E9BB5]">
+                اضغط لتغيير الأفاتار وشكله ولونه
+              </p>
+            </div>
+          </div>
+          <span className="px-3 py-1.5 rounded-xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold">
+            تخصيص
+          </span>
+        </button>
+
+        {/* Step 1: Choose Mode */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] px-1">
+            1. اختر وضع اللعب
+          </p>
+          <div className="space-y-2">
+            {modeOptions.map(({ id, title, desc, icon: Icon }) => {
+              const active = selectedMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setSelectedMode(id);
+                  }}
+                  className={`w-full p-3.5 rounded-2xl border-2 flex items-center justify-between gap-3 text-right transition ${
+                    active
+                      ? 'bg-[#A2185B]/10 border-[#A2185B]'
+                      : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        active
+                          ? 'bg-[#A2185B] text-white'
+                          : 'bg-[#FAF7F9] dark:bg-[#0F1423] text-[#5C6B73] dark:text-[#8E9BB5]'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold text-[#1C252C] dark:text-white">{title}</p>
+                      <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">{desc}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                      active ? 'border-[#A2185B] bg-[#A2185B] text-white' : 'border-[#CBD5E1] dark:border-[#2C3757]'
+                    }`}
+                  >
+                    {active && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Step 2: Choose Variant */}
+        <div className="space-y-2.5">
+          <p className="text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] px-1">
+            2. اختر نوع الجولة
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(
+              [
+                ['classic', 'سيس كلاسيك', '4 قطع لكل لاعب'],
+                ['quick', 'جولة سريعة', 'قطعتان لكل لاعب'],
+              ] as [LudoVariant, string, string][]
+            ).map(([id, title, subtitle]) => {
+              const active = selectedVariant === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(10);
+                    setSelectedVariant(id);
+                  }}
+                  className={`p-4 rounded-2xl border-2 text-center transition ${
+                    active
+                      ? 'bg-[#2DAAE1]/15 border-[#2DAAE1]'
+                      : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+                  }`}
+                >
+                  <p className="text-sm font-bold text-[#1C252C] dark:text-white">{title}</p>
+                  <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5] mt-0.5">{subtitle}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Start Match CTA */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(18);
+            startNewMatch(selectedMode, selectedVariant);
+          }}
+          className="w-full min-h-[54px] rounded-2xl bg-gradient-to-l from-[#A2185B] to-[#87134B] hover:opacity-95 text-white text-base font-bold shadow-lg shadow-[#A2185B]/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+        >
+          <Play className="w-5 h-5 fill-current" />
+          <span>ابدأ المباراة الآن</span>
+        </button>
+
+        <SixGameSettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          avatar={myAvatar}
+          onChangeAvatar={handleChangeMyAvatar}
+          inMatch={false}
+        />
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // SCREEN 3: PRO GAME ARENA (Clean Board + Opposing Avatars + Avatar-Side Mic)
+  // ============================================================================
   const totalPerPlayer = game.variant === 'quick' ? 2 : 4;
+  const homeCountFor = (seat: LudoPlayer) =>
+    game.tokens.filter((t) => t.player === seat && t.progress === 56).length;
+  const scoreFor = (seat: LudoPlayer) => (seat === 0 ? scores.player0 : scores.player1);
 
   return (
-    <div className="space-y-4">
-      {/* Header with Back to Games List */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-3">
+      {/* Hidden audio element for partner's WebRTC voice */}
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+
+      {/* Slim Pro Arena Top Bar */}
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setSelectedGame(null)}
-            className="w-10 h-10 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center text-[#1C252C] dark:text-white"
-            aria-label="العودة لقائمة الألعاب"
+            onClick={() => setScreen('lobby')}
+            className="w-9 h-9 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center"
+            aria-label="العودة لإعداد المباراة"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
-          <div>
-            <h2 className="text-base font-bold">Six (سيس)</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold">Six (سيس)</h2>
+            {game.mode === 'online' && canUseCloudRealtime ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[10px] font-bold">
+                {realtimeConnected ? (
+                  <Wifi className="w-3 h-3 text-[#34C759]" />
+                ) : (
+                  <WifiOff className="w-3 h-3 text-[#F59E0B]" />
+                )}
+                <span>
+                  {syncingOnline ? 'مزامنة...' : partnerOnline ? 'شريكك متصل 🟢' : 'بانتظار الشريك'}
+                </span>
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-full bg-[#2DAAE1]/15 text-[#1B7EA8] dark:text-[#7AD2F6] text-[10px] font-bold">
+                {game.mode === 'vs_ai' ? 'ضد AI' : 'نفس الجهاز'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* In-Game Settings Button (Avatar, Shape, Restart, Change Mode) */}
+        <button
+          type="button"
+          onClick={() => setSettingsOpen(true)}
+          className="h-9 px-3 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-bold text-[#1C252C] dark:text-white inline-flex items-center gap-1.5"
+          aria-label="إعدادات اللعبة والأفاتار"
+        >
+          <Settings className="w-4 h-4 text-[#A2185B] dark:text-[#F279B2]" />
+          <span>الإعدادات</span>
+        </button>
+      </div>
+
+      {/* ============================================================ */}
+      {/* TOP PLAYER HUD (OPPONENT — Avatar + Partner Voice Status)    */}
+      {/* ============================================================ */}
+      <div
+        className={`rounded-2xl px-3.5 py-2.5 border-2 flex items-center justify-between gap-2.5 transition ${
+          game.currentTurn === topSeat && game.winner === null
+            ? topSeat === 0
+              ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-sm'
+              : 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-sm'
+            : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <PlayerAvatar
+            config={seatAvatars[topSeat]}
+            size="md"
+            activeTurn={game.currentTurn === topSeat && game.winner === null}
+            speaking={remoteSpeaking}
+          />
+
+          {/* Partner Mic / Speaker Button RIGHT NEXT TO AVATAR */}
+          {game.mode === 'online' && (
+            <button
+              type="button"
+              onClick={() => setSpeakerMuted((s) => !s)}
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${
+                speakerMuted
+                  ? 'bg-[#E11D48]/15 text-[#E11D48]'
+                  : remoteSpeaking
+                    ? 'bg-[#2DAAE1] text-white ring-4 ring-[#2DAAE1]/30'
+                    : voiceActive
+                      ? 'bg-[#2DAAE1]/15 text-[#2DAAE1]'
+                      : 'bg-[#FAF7F9] dark:bg-[#0F1423] text-[#8E9BB5]'
+              }`}
+              title={speakerMuted ? 'تشغيل صوت الشريك' : 'كتم صوت الشريك'}
+              aria-label="صوت الشريك"
+            >
+              {speakerMuted ? (
+                <VolumeX className="w-4 h-4" />
+              ) : partnerMuted ? (
+                <MicOff className="w-4 h-4" />
+              ) : (
+                <Volume2 className="w-4 h-4" />
+              )}
+            </button>
+          )}
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  topSeat === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                }`}
+              />
+              <span className="text-xs font-bold truncate">{playerNames[topSeat]}</span>
+            </div>
             <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
-              الدخول بـ 6 • النهاية 1←6 • قاتلة القطعة تُقفل لبقية الرمية
+              في البيت: {homeCountFor(topSeat)}/{totalPerPlayer}
+              {game.currentTurn === topSeat && game.winner === null ? ' • دوره الآن' : ''}
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => restartGame()}
-          className="min-w-[42px] min-h-[42px] rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center text-[#5C6B73] dark:text-[#96A2BC]"
-          title="مباراة جديدة"
-          aria-label="إعادة المباراة"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
+        <span className="px-2.5 py-1 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] text-xs font-bold inline-flex items-center gap-1 shrink-0">
+          <Trophy className="w-3.5 h-3.5 text-[#D4A373]" />
+          <span>{scoreFor(topSeat)}</span>
+        </span>
       </div>
 
-      {/* Mode Switcher */}
-      <div className="bg-white dark:bg-[#181F33] p-1 rounded-2xl border border-[#E8DCE3] dark:border-[#232D47] grid grid-cols-3 gap-1">
-        <button
-          type="button"
-          onClick={() => restartGame('online', game.variant)}
-          className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            game.mode === 'online'
-              ? 'bg-[#A2185B] text-white shadow-sm'
-              : 'text-[#5C6B73] dark:text-[#96A2BC]'
-          }`}
-        >
-          <Globe className="w-3.5 h-3.5" />
-          <span>أونلاين</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => restartGame('pass_and_play', game.variant)}
-          className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            game.mode === 'pass_and_play'
-              ? 'bg-[#A2185B] text-white shadow-sm'
-              : 'text-[#5C6B73] dark:text-[#96A2BC]'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5" />
-          <span>نفس الجهاز</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => restartGame('vs_ai', game.variant)}
-          className={`min-h-[42px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            game.mode === 'vs_ai'
-              ? 'bg-[#A2185B] text-white shadow-sm'
-              : 'text-[#5C6B73] dark:text-[#96A2BC]'
-          }`}
-        >
-          <Bot className="w-3.5 h-3.5" />
-          <span>ضد AI</span>
-        </button>
-      </div>
-
-      {/* Variant Switcher */}
-      <div className="bg-white dark:bg-[#181F33] p-1 rounded-xl border border-[#E8DCE3] dark:border-[#232D47] grid grid-cols-2 gap-1">
-        <button
-          type="button"
-          onClick={() => restartGame(game.mode, 'classic')}
-          className={`min-h-[36px] rounded-lg text-[11px] font-bold transition ${
-            game.variant === 'classic'
-              ? 'bg-[#2DAAE1] text-white'
-              : 'text-[#5C6B73] dark:text-[#96A2BC]'
-          }`}
-        >
-          سيس كلاسيك (4 قطع)
-        </button>
-        <button
-          type="button"
-          onClick={() => restartGame(game.mode, 'quick')}
-          className={`min-h-[36px] rounded-lg text-[11px] font-bold transition ${
-            game.variant === 'quick'
-              ? 'bg-[#2DAAE1] text-white'
-              : 'text-[#5C6B73] dark:text-[#96A2BC]'
-          }`}
-        >
-          جولة سريعة (قطعتان)
-        </button>
-      </div>
-
-      {/* Online Presence Banner */}
-      {game.mode === 'online' && canUseCloudRealtime && (
-        <div className="rounded-2xl px-4 py-3 bg-white dark:bg-[#181F33] border border-[#A2185B]/30 flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            {realtimeConnected ? (
-              <Wifi className="w-4 h-4 text-[#A2185B] shrink-0" />
-            ) : (
-              <WifiOff className="w-4 h-4 text-[#2DAAE1] shrink-0" />
-            )}
-            <span className="truncate font-semibold">
-              {syncingOnline
-                ? 'جاري مزامنة الغرفة...'
-                : partnerOnline
-                  ? `${partner?.fullName ?? 'شريكك'} متصل في الغرفة الآن 🟢`
-                  : `في انتظار دخول ${partner?.fullName ?? 'شريكك'} إلى لعبة سيس...`}
-            </span>
-          </div>
-          <span className="px-2.5 py-1 rounded-lg bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] font-bold shrink-0">
-            {myOnlineSeat === 0 ? 'لونك: العنابي' : 'لونك: الأزرق'}
-          </span>
-        </div>
-      )}
-
-      {/* Live Voice Chat Bar */}
-      <VoiceChatBar />
-
-      {/* Players & Scoreboard */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div
-          className={`rounded-2xl p-3 border-2 transition ${
-            game.currentTurn === 0 && game.winner === null
-              ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-sm'
-              : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-3.5 h-3.5 rounded-full bg-[#A2185B] shrink-0" />
-              <span className="text-xs font-bold truncate">{playerNames[0]}</span>
-            </div>
-            <span className="text-[11px] font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center gap-0.5">
-              <Trophy className="w-3 h-3" />
-              {scores.player0}
-            </span>
-          </div>
-          <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5] mt-1">
-            في البيت: {p0HomeCount}/{totalPerPlayer}
-          </p>
-        </div>
-
-        <div
-          className={`rounded-2xl p-3 border-2 transition ${
-            game.currentTurn === 1 && game.winner === null
-              ? 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-sm'
-              : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-3.5 h-3.5 rounded-full bg-[#2DAAE1] shrink-0" />
-              <span className="text-xs font-bold truncate">{playerNames[1]}</span>
-            </div>
-            <span className="text-[11px] font-bold text-[#1B7EA8] dark:text-[#7AD2F6] inline-flex items-center gap-0.5">
-              <Trophy className="w-3 h-3" />
-              {scores.player1}
-            </span>
-          </div>
-          <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5] mt-1">
-            في البيت: {p1HomeCount}/{totalPerPlayer}
-          </p>
-        </div>
-      </div>
-
-      {/* 15x15 Interactive Six (سيس) Board */}
+      {/* ============================================================ */}
+      {/* CENTER 15x15 SIX (سيس) BOARD                                 */}
+      {/* ============================================================ */}
       <div
         dir="ltr"
         className="w-full max-w-[440px] mx-auto aspect-square bg-white dark:bg-[#141B2D] rounded-2xl p-1.5 shadow-md border-2 border-[#E8DCE3] dark:border-[#232D47] relative"
@@ -870,46 +1175,143 @@ export function GamesView() {
             dir="rtl"
             className="absolute inset-0 bg-[#0F1423]/80 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-6 text-center text-white z-30"
           >
-            <div className="w-16 h-16 rounded-full bg-[#2DAAE1] text-[#0F1423] flex items-center justify-center mb-3 shadow-lg">
-              <Trophy className="w-8 h-8" />
-            </div>
-            <h3 className="text-xl font-bold mb-1">مبروك {playerNames[game.winner]}! 🎉</h3>
+            <PlayerAvatar config={seatAvatars[game.winner]} size="lg" activeTurn />
+            <h3 className="text-xl font-bold mt-3 mb-1">مبروك {playerNames[game.winner]}! 🎉</h3>
             <p className="text-xs text-white/80 mb-5">فوز رائع في لعبة Six (سيس)</p>
-            <button
-              type="button"
-              onClick={() => restartGame()}
-              className="min-h-[48px] px-6 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-sm font-bold"
-            >
-              العب جولة جديدة 🎲
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => startNewMatch(game.mode, game.variant)}
+                className="min-h-[46px] px-5 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-sm font-bold"
+              >
+                جولة جديدة 🎲
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreen('lobby')}
+                className="min-h-[46px] px-4 rounded-xl bg-white/15 text-white text-xs font-bold"
+              >
+                اللوبي
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Interactive 3-Dice Cup & Rolled 3-Dice Tray */}
-      <div className="bg-white dark:bg-[#181F33] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#232D47] space-y-3.5">
-        {/* Turn Status */}
+      {/* ============================================================ */}
+      {/* BOTTOM PLAYER HUD (YOU — Avatar + Live Mic RIGHT NEXT TO IT) */}
+      {/* ============================================================ */}
+      <div
+        className={`rounded-2xl px-3.5 py-2.5 border-2 flex items-center justify-between gap-2.5 transition ${
+          game.currentTurn === bottomSeat && game.winner === null
+            ? bottomSeat === 0
+              ? 'bg-[#A2185B]/10 border-[#A2185B] shadow-sm'
+              : 'bg-[#2DAAE1]/15 border-[#2DAAE1] shadow-sm'
+            : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <PlayerAvatar
+            config={seatAvatars[bottomSeat]}
+            size="md"
+            activeTurn={game.currentTurn === bottomSeat && game.winner === null}
+            speaking={localSpeaking}
+            onClick={() => setSettingsOpen(true)}
+          />
+
+          {/* Live Mic Button RIGHT NEXT TO YOUR AVATAR */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!voiceActive ? (
+              <button
+                type="button"
+                onClick={() => void handleJoinVoice()}
+                className="w-10 h-10 rounded-full bg-[#A2185B] hover:bg-[#87134B] text-white flex items-center justify-center shadow-sm active:scale-95 transition"
+                title="فتح المايك للتحدث مع شريكك"
+                aria-label="فتح المايك"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition ${
+                    isMuted
+                      ? 'bg-[#2DAAE1]/20 text-[#2DAAE1]'
+                      : localSpeaking
+                        ? 'bg-[#34C759] text-white ring-4 ring-[#34C759]/30'
+                        : 'bg-[#A2185B] text-white'
+                  }`}
+                  title={isMuted ? 'إلغاء كتم المايك' : 'كتم المايك'}
+                  aria-label="كتم المايك"
+                >
+                  {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLeaveVoice}
+                  className="w-8 h-8 rounded-full bg-[#E11D48]/15 text-[#E11D48] flex items-center justify-center transition"
+                  title="إغلاق المايك"
+                  aria-label="إغلاق المايك"
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  bottomSeat === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                }`}
+              />
+              <span className="text-xs font-bold truncate">{playerNames[bottomSeat]}</span>
+            </div>
+            <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
+              في البيت: {homeCountFor(bottomSeat)}/{totalPerPlayer}
+              {voiceActive ? (isMuted ? ' • المايك مكتوم' : ' • المايك مفتوح 🎙️') : ''}
+            </p>
+          </div>
+        </div>
+
+        <span className="px-2.5 py-1 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] text-xs font-bold inline-flex items-center gap-1 shrink-0">
+          <Trophy className="w-3.5 h-3.5 text-[#D4A373]" />
+          <span>{scoreFor(bottomSeat)}</span>
+        </span>
+      </div>
+
+      {voiceError && (
+        <p className="text-xs text-[#E11D48] dark:text-[#FB7185] bg-[#E11D48]/10 px-3 py-2 rounded-xl">
+          {voiceError}
+        </p>
+      )}
+
+      {/* ============================================================ */}
+      {/* INTERACTIVE 3-DICE CUP & ROLLED 3-DICE TRAY                  */}
+      {/* ============================================================ */}
+      <div className="bg-white dark:bg-[#181F33] rounded-2xl p-3.5 shadow-sm border border-[#E8DCE3] dark:border-[#232D47] space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#A2185B] dark:text-[#F279B2]">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>دور: {playerNames[game.currentTurn]}</span>
             </div>
-            <p className="text-xs text-[#5C6B73] dark:text-[#96A2BC] mt-0.5 leading-relaxed">
+            <p className="text-[11px] text-[#5C6B73] dark:text-[#96A2BC] mt-0.5 leading-relaxed">
               {game.lastEvent}
             </p>
           </div>
 
           {game.hasRolled && game.rollHadSix && (
-            <span className="px-2.5 py-1 rounded-full bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-[11px] font-bold shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-[#A2185B]/15 text-[#A2185B] dark:text-[#F279B2] text-[10px] font-bold shrink-0">
               رمية إضافية ✨
             </span>
           )}
         </div>
 
-        {/* Dice Cup + 3 Dice Area */}
-        <div className="flex items-center justify-between gap-3 pt-1">
-          {/* Hold-to-Shake Dice Cup */}
+        <div className="flex items-center justify-between gap-2.5">
           <button
             type="button"
             onPointerDown={handleCupPointerDown}
@@ -917,7 +1319,7 @@ export function GamesView() {
             onPointerLeave={handleCupPointerUp}
             onPointerCancel={handleCupPointerUp}
             disabled={cupState === 'tipping' || game.hasRolled || !isMyTurn}
-            className={`shrink-0 flex items-center gap-2.5 pl-4 pr-2.5 py-2 rounded-2xl border-2 transition select-none touch-none ${
+            className={`shrink-0 flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-2xl border-2 transition select-none touch-none ${
               cupState === 'shaking'
                 ? 'bg-[#A2185B] border-[#F279B2] text-white scale-[0.98] shadow-lg'
                 : !game.hasRolled && isMyTurn
@@ -927,7 +1329,7 @@ export function GamesView() {
           >
             <DiceCupIcon cupState={cupState} />
             <div className="text-right">
-              <span className="block text-sm font-bold">
+              <span className="block text-xs font-bold">
                 {cupState === 'shaking'
                   ? 'جاري الهزّ...'
                   : cupState === 'tipping'
@@ -938,14 +1340,13 @@ export function GamesView() {
                 {!isMyTurn
                   ? 'انتظر دورك'
                   : game.hasRolled
-                    ? 'حرّك الأحجار الثلاثة'
-                    : 'اضغط مطوّلاً أو انقر'}
+                    ? 'حرّك الأحجار'
+                    : 'اضغط أو هزّ'}
               </span>
             </div>
           </button>
 
-          {/* 3 Rolled Dice Display */}
-          <div className="flex-1 flex items-center justify-end gap-2">
+          <div className="flex-1 flex items-center justify-end gap-1.5">
             {game.diceValues.length === 3 ? (
               game.diceValues.map((val, idx) => {
                 const used = Boolean(game.usedDice[idx]);
@@ -974,8 +1375,8 @@ export function GamesView() {
                 );
               })
             ) : (
-              <div className="text-left text-[11px] text-[#6C7A82] dark:text-[#7D8AA6] leading-relaxed">
-                3 أحجار نرد داخل الكأس
+              <div className="text-left text-[11px] text-[#6C7A82] dark:text-[#7D8AA6]">
+                3 أحجار داخل الكأس
               </div>
             )}
           </div>
@@ -989,12 +1390,23 @@ export function GamesView() {
             key={msg}
             type="button"
             onClick={() => void sendCheer(`🎲 Six (سيس): ${msg}`)}
-            className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-semibold whitespace-nowrap hover:border-[#A2185B] transition shrink-0"
+            className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-semibold whitespace-nowrap hover:border-[#A2185B] transition shrink-0"
           >
             {msg}
           </button>
         ))}
       </div>
+
+      {/* In-Game Settings & Avatar Customizer Modal */}
+      <SixGameSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        avatar={myAvatar}
+        onChangeAvatar={handleChangeMyAvatar}
+        inMatch
+        onRestartMatch={() => startNewMatch(game.mode, game.variant)}
+        onLeaveToLobby={() => setScreen('lobby')}
+      />
     </div>
   );
 }

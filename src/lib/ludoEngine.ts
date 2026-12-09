@@ -18,6 +18,20 @@ export type LudoPlayer = 0 | 1; // 0 = Partner 1 (Berry, bottom-right), 1 = Part
 export type LudoMode = 'pass_and_play' | 'vs_ai' | 'online';
 export type LudoVariant = 'quick' | 'classic'; // quick = 2 tokens, classic = 4 tokens
 
+export type AvatarShape = 'circle' | 'rounded' | 'hex' | 'shield';
+export type AvatarColorId = 'berry' | 'sky' | 'gold' | 'emerald' | 'purple' | 'amber';
+
+export interface PlayerAvatarConfig {
+  emoji: string;
+  shape: AvatarShape;
+  color: AvatarColorId;
+}
+
+export const DEFAULT_AVATARS: [PlayerAvatarConfig, PlayerAvatarConfig] = [
+  { emoji: '🤴', shape: 'circle', color: 'berry' },
+  { emoji: '👸', shape: 'circle', color: 'sky' },
+];
+
 export interface LudoToken {
   id: number; // 0..3
   player: LudoPlayer;
@@ -54,6 +68,8 @@ export interface LudoGameState {
   consecutiveSixes: number;
   winner: LudoPlayer | null;
   lastEvent: string;
+  /** Synced player avatars (seat 0 & seat 1) */
+  avatars?: [PlayerAvatarConfig, PlayerAvatarConfig];
 }
 
 /**
