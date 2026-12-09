@@ -168,7 +168,7 @@ export function createInitialLudoState(
     hasRolled: false,
     consecutiveSixes: 0,
     winner: null,
-    lastEvent: 'هزّ كأس النرد لبدء سيس! الدخول بـ 1 والنهاية بالتسلسل 1←6 🎲',
+    lastEvent: 'هزّ كأس النرد لبدء سيس! الدخول بـ 6 والنهاية بالتسلسل 1←6 🎲',
   };
 }
 
@@ -257,9 +257,9 @@ export function getRequiredExactDieForHomeStretch(progress: number): number | nu
 export function getNextProgressForMove(token: LudoToken, dice: number): number | null {
   if (token.progress === 56) return null;
 
-  // Enter board from base ONLY with 1
+  // Enter board from base ONLY with 6
   if (token.progress === -1) {
-    return dice === 1 ? 0 : null;
+    return dice === 6 ? 0 : null;
   }
 
   // Last 6 steps (Home Stretch & Exit): exact sequential 1 -> 2 -> 3 -> 4 -> 5 -> 6
@@ -318,8 +318,8 @@ export function findNextPlayableDieIndex(
 
   const hasBaseToken = tokens.some((t) => t.player === player && t.progress === -1);
   if (hasBaseToken) {
-    const oneIdx = playable.find((i) => diceValues[i] === 1);
-    if (oneIdx !== undefined) return oneIdx;
+    const sixIdx = playable.find((i) => diceValues[i] === 6);
+    if (sixIdx !== undefined) return sixIdx;
   }
   return playable[0];
 }
@@ -406,7 +406,7 @@ export function applyThreeDiceRoll(
         currentTurn: nextTurn,
         lastEvent: rollHadSix
           ? `${playerNames[state.currentTurn]} رمى (${diceSummary}) — ظهر 6 (سيس) لكن لا حركة متاحة، ارمِ مجدداً 🎲`
-          : `${playerNames[state.currentTurn]} رمى (${diceSummary}) — لا توجد حركة متاحة (الدخول بـ 1)، الدور لـ ${playerNames[nextTurn]}`,
+          : `${playerNames[state.currentTurn]} رمى (${diceSummary}) — لا توجد حركة متاحة (الدخول بـ 6)، الدور لـ ${playerNames[nextTurn]}`,
       },
       skippedTurn: true,
     };
@@ -662,7 +662,7 @@ export function chooseBestAiMove(state: LudoGameState): number | null {
 
     if (nextProg === 56) score += 260; // Exit & win piece with 6
     if (nextProg >= 51) score += 160;  // Advance sequential 1..5 home stretch
-    if (token.progress === -1 && dice === 1) score += 150; // Enter board with 1
+    if (token.progress === -1 && dice === 6) score += 150; // Enter board with 6
 
     const nextGlobal = getGlobalTrackIndex(1, nextProg);
     if (nextGlobal !== null) {

@@ -539,7 +539,7 @@ export function GamesView() {
                   </span>
                 </div>
                 <p className="text-xs text-[#5C6B73] dark:text-[#96A2BC] mt-1 leading-relaxed">
-                  3 أحجار نرد داخل الكأس • الدخول بـ 1، الفوز بالتسلسل 1←6، و6 يمنحك رمية إضافية!
+                  3 أحجار نرد داخل الكأس • الدخول بـ 6، الفوز بالتسلسل 1←6، و6 يمنحك رمية إضافية!
                 </p>
               </div>
             </div>
@@ -597,7 +597,7 @@ export function GamesView() {
           <div>
             <h2 className="text-base font-bold">Six (سيس)</h2>
             <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
-              الدخول بـ 1 • النهاية 1←6 • قاتلة القطعة تُقفل لبقية الرمية
+              الدخول بـ 6 • النهاية 1←6 • قاتلة القطعة تُقفل لبقية الرمية
             </p>
           </div>
         </div>
