@@ -70,6 +70,8 @@ export interface LudoGameState {
   lastEvent: string;
   /** Synced player avatars (seat 0 & seat 1) */
   avatars?: [PlayerAvatarConfig, PlayerAvatarConfig];
+  /** Monotonic timestamp/version for reliable real-time sync ordering */
+  syncVersion?: number;
 }
 
 /**
@@ -208,19 +210,51 @@ export function normalizeGameState(raw: Partial<LudoGameState>, fallbackMode: Lu
       ? raw.selectedDieIndex
       : null;
 
+  const lockedTokenIdsThisRoll = Array.isArray(raw.lockedTokenIdsThisRoll)
+    ? raw.lockedTokenIdsThisRoll
+    : [];
+  const tokens = Array.isArray(raw.tokens) && raw.tokens.length > 0 ? raw.tokens : base.tokens;
+  const currentTurn: LudoPlayer = raw.currentTurn === 1 ? 1 : 0;
+  let hasRolled = Boolean(raw.hasRolled);
+
+  // Self-healing anti-lock safeguard: if hasRolled is true, guarantee selectedDieIndex points to a playable die
+  let validSelectedIdx = selectedDieIndex;
+  if (hasRolled && raw.winner === null) {
+    const currentDiePlayable =
+      validSelectedIdx !== null &&
+      !usedDice[validSelectedIdx] &&
+      getMovableTokenIdsForDie(tokens, currentTurn, diceValues[validSelectedIdx], lockedTokenIdsThisRoll)
+        .length > 0;
+    if (!currentDiePlayable) {
+      validSelectedIdx = findNextPlayableDieIndex(
+        tokens,
+        currentTurn,
+        diceValues,
+        usedDice,
+        lockedTokenIdsThisRoll
+      );
+      if (validSelectedIdx === null) {
+        // No playable dice left at all — unlock the Dice Cup!
+        hasRolled = false;
+      }
+    }
+  }
+
   return {
     ...base,
     ...raw,
     mode: fallbackMode,
+    tokens,
+    currentTurn,
     diceValues,
     usedDice,
-    selectedDieIndex,
-    lockedTokenIdsThisRoll: Array.isArray(raw.lockedTokenIdsThisRoll)
-      ? raw.lockedTokenIdsThisRoll
-      : [],
+    selectedDieIndex: validSelectedIdx,
+    lockedTokenIdsThisRoll: hasRolled ? lockedTokenIdsThisRoll : [],
     rollHadSix: Boolean(raw.rollHadSix ?? diceValues.includes(6)),
     earnedBonusRoll: Boolean(raw.earnedBonusRoll ?? raw.rollHadSix ?? diceValues.includes(6)),
-    diceValue: selectedDieIndex !== null ? diceValues[selectedDieIndex] : raw.diceValue ?? null,
+    diceValue: validSelectedIdx !== null ? diceValues[validSelectedIdx] : null,
+    hasRolled,
+    syncVersion: typeof raw.syncVersion === 'number' ? raw.syncVersion : 0,
   };
 }
 

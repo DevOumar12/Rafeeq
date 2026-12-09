@@ -50,6 +50,7 @@ import {
   fetchOnlineLudoMatch,
   subscribeOnlineLudoMatch,
   upsertOnlineLudoMatch,
+  type OnlineMatchConnection,
 } from '../lib/ludoRealtime';
 import { offlineDb } from '../lib/offlineDb';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -245,6 +246,11 @@ export function GamesView() {
   const holdStartRef = useRef<number>(0);
   const shakeHapticRef = useRef<number | null>(null);
   const lastRecordedWinnerRef = useRef<string | null>(null);
+  const realtimeConnRef = useRef<OnlineMatchConnection | null>(null);
+  const lastSyncVersionRef = useRef<number>(0);
+  const cupPhaseRef = useRef<'idle' | 'shaking' | 'tipping'>('idle');
+  const gameRef = useRef<LudoGameState>(game);
+  gameRef.current = game;
 
   // Clean up voice session on unmount or leaving playing screen
   useEffect(() => {
@@ -370,16 +376,33 @@ export function GamesView() {
     });
   }, []);
 
+  const playerNamesRef = useRef(playerNames);
+  playerNamesRef.current = playerNames;
+  const myAvatarRef = useRef(myAvatar);
+  myAvatarRef.current = myAvatar;
+  const recordWinRef = useRef(recordWin);
+  recordWinRef.current = recordWin;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+
   const pushOnlineState = useCallback(
     async (nextState: LudoGameState) => {
       if (nextState.mode !== 'online' || !canUseCloudRealtime || !couple || !user) return;
+      const version = Math.max(Date.now(), lastSyncVersionRef.current + 1);
+      lastSyncVersionRef.current = version;
+      const stamped: LudoGameState = { ...nextState, syncVersion: version };
+
+      // 1. Instant WebSocket Broadcast (<50ms to partner's device!)
+      realtimeConnRef.current?.broadcastState(stamped, user.id);
+
+      // 2. Durable DB persistence in Supabase ludo_matches
       const p0 = couple.partner1Id;
       const p1 = couple.partner2Id ?? partner?.id ?? user.id;
       await upsertOnlineLudoMatch({
         coupleId: couple.id,
         player0Id: p0,
         player1Id: p1,
-        state: nextState,
+        state: stamped,
         updatedBy: user.id,
       });
     },
@@ -397,8 +420,8 @@ export function GamesView() {
     if (screen === 'playing') {
       setGame((prev) => {
         const currentAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = prev.avatars
-          ? [...prev.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig]
-          : [...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig];
+          ? ([...prev.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig])
+          : ([...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig]);
         currentAvatars[bottomSeat] = next;
         const updated: LudoGameState = { ...prev, avatars: currentAvatars };
         if (prev.mode === 'online') {
@@ -409,45 +432,24 @@ export function GamesView() {
     }
   };
 
-  // Subscribe to Supabase Realtime + Presence when playing Online
+  // Subscribe to Supabase Realtime (Broadcast + Postgres Changes + Presence) when playing Online
+  // Stable dependency list so changing avatar/names never tears down the WebSocket!
   useEffect(() => {
-    if (screen !== 'playing' || game.mode !== 'online' || !canUseCloudRealtime || !couple || !user) {
+    if (screen !== 'playing' || game.mode !== 'online' || !canUseCloudRealtime || !couple?.id || !user?.id) {
       setRealtimeConnected(false);
       setPartnerOnline(false);
+      realtimeConnRef.current = null;
       return;
     }
 
     let active = true;
+    const coupleId = couple.id;
+    const userId = user.id;
     setSyncingOnline(true);
 
-    void fetchOnlineLudoMatch(couple.id).then((row) => {
-      if (!active) return;
-      setSyncingOnline(false);
-      if (row?.state) {
-        const normalized = normalizeGameState(row.state, 'online');
-        const nextAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = normalized.avatars
-          ? [...normalized.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig]
-          : [...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig];
-        nextAvatars[myOnlineSeat] = myAvatar;
-        const withMyAvatar = { ...normalized, avatars: nextAvatars };
-        setGame(withMyAvatar);
-        void pushOnlineState(withMyAvatar);
-      } else {
-        const fresh = createInitialLudoState('online', selectedVariant);
-        const initAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = [...DEFAULT_AVATARS] as [
-          PlayerAvatarConfig,
-          PlayerAvatarConfig,
-        ];
-        initAvatars[myOnlineSeat] = myAvatar;
-        const withAvatars = { ...fresh, avatars: initAvatars };
-        setGame(withAvatars);
-        void pushOnlineState(withAvatars);
-      }
-    });
-
-    const unsubscribe = subscribeOnlineLudoMatch({
-      coupleId: couple.id,
-      userId: user.id,
+    const conn = subscribeOnlineLudoMatch({
+      coupleId,
+      userId,
       onStatusChange: (connected) => {
         if (active) setRealtimeConnected(connected);
       },
@@ -456,35 +458,75 @@ export function GamesView() {
       },
       onRemoteState: (remoteState, updatedBy) => {
         if (!active) return;
+        const incomingVersion = typeof remoteState.syncVersion === 'number' ? remoteState.syncVersion : 0;
+        if (incomingVersion > 0 && incomingVersion < lastSyncVersionRef.current) {
+          return; // Ignore older out-of-order DB echo
+        }
+        if (incomingVersion > lastSyncVersionRef.current) {
+          lastSyncVersionRef.current = incomingVersion;
+        }
+
         const normalized = normalizeGameState(remoteState, 'online');
+        // Never leave local cup stuck when partner's update arrives
+        cupPhaseRef.current = 'idle';
+        setCupState('idle');
         setGame(normalized);
-        if (updatedBy && updatedBy !== user.id) {
+
+        if (updatedBy && updatedBy !== userId) {
           triggerHaptic(12);
           if (normalized.winner !== null) {
-            recordWin(normalized.winner, `${normalized.winner}-${normalized.lastEvent}`);
-            showToast(`🏆 فاز ${playerNames[normalized.winner]} في لعبة Six (سيس)!`, 'warm');
+            recordWinRef.current(normalized.winner, `${normalized.winner}-${normalized.lastEvent}`);
+            showToastRef.current(`🏆 فاز ${playerNamesRef.current[normalized.winner]} في لعبة Six (سيس)!`, 'warm');
           }
         }
       },
     });
+    realtimeConnRef.current = conn;
+
+    // Fetch existing online match (or create one only if none exists yet!)
+    void fetchOnlineLudoMatch(coupleId).then((row) => {
+      if (!active) return;
+      setSyncingOnline(false);
+      if (row?.state) {
+        const normalized = normalizeGameState(row.state, 'online');
+        const rowVersion = normalized.syncVersion ?? 0;
+        if (rowVersion >= lastSyncVersionRef.current) {
+          lastSyncVersionRef.current = rowVersion;
+          const nextAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = normalized.avatars
+            ? ([...normalized.avatars] as [PlayerAvatarConfig, PlayerAvatarConfig])
+            : ([...DEFAULT_AVATARS] as [PlayerAvatarConfig, PlayerAvatarConfig]);
+          nextAvatars[myOnlineSeat] = myAvatarRef.current;
+          const withMyAvatar = { ...normalized, avatars: nextAvatars };
+          setGame(withMyAvatar);
+          void pushOnlineState(withMyAvatar);
+        }
+      } else {
+        const fresh = createInitialLudoState('online', selectedVariant);
+        const initAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = [...DEFAULT_AVATARS] as [
+          PlayerAvatarConfig,
+          PlayerAvatarConfig,
+        ];
+        initAvatars[myOnlineSeat] = myAvatarRef.current;
+        const withAvatars = { ...fresh, avatars: initAvatars };
+        setGame(withAvatars);
+        void pushOnlineState(withAvatars);
+      }
+    });
 
     return () => {
       active = false;
-      unsubscribe();
+      conn.unsubscribe();
+      realtimeConnRef.current = null;
     };
   }, [
     screen,
     game.mode,
     canUseCloudRealtime,
-    couple,
-    user,
-    selectedVariant,
+    couple?.id,
+    user?.id,
     myOnlineSeat,
-    myAvatar,
+    selectedVariant,
     pushOnlineState,
-    recordWin,
-    playerNames,
-    showToast,
   ]);
 
   const movableIds = useMemo(() => getMovableTokenIds(game), [game]);
@@ -508,22 +550,28 @@ export function GamesView() {
   }, []);
 
   const executeCupSpill = () => {
+    if (cupPhaseRef.current === 'tipping') return;
     stopShakeHaptics();
+    cupPhaseRef.current = 'tipping';
     setCupState('tipping');
     triggerHaptic([18, 30, 22]);
 
     window.setTimeout(() => {
+      const latestGame = gameRef.current;
       const rolled = rollThreeDice();
-      const { nextState } = applyThreeDiceRoll(game, rolled, playerNames);
+      const { nextState } = applyThreeDiceRoll(latestGame, rolled, playerNamesRef.current);
+      cupPhaseRef.current = 'idle';
       setCupState('idle');
       setGame(nextState);
       void pushOnlineState(nextState);
-    }, 420);
+    }, 380);
   };
 
   const handleCupPointerDown = () => {
-    if (cupState !== 'idle' || game.hasRolled || !isMyTurn) return;
+    const latest = gameRef.current;
+    if (cupPhaseRef.current !== 'idle' || latest.hasRolled || !isMyTurn) return;
     holdStartRef.current = Date.now();
+    cupPhaseRef.current = 'shaking';
     setCupState('shaking');
     triggerHaptic(15);
     stopShakeHaptics();
@@ -533,11 +581,14 @@ export function GamesView() {
   };
 
   const handleCupPointerUp = () => {
-    if (cupState !== 'shaking') return;
+    if (cupPhaseRef.current !== 'shaking') return;
     const heldMs = Date.now() - holdStartRef.current;
-    const minShakeMs = 380;
+    const minShakeMs = 340;
     if (heldMs < minShakeMs) {
+      // Transition to tipping guard immediately so pointerLeave cannot double-fire!
+      cupPhaseRef.current = 'tipping';
       window.setTimeout(() => {
+        cupPhaseRef.current = 'shaking';
         executeCupSpill();
       }, minShakeMs - heldMs);
     } else {
@@ -579,15 +630,18 @@ export function GamesView() {
 
     if (!game.hasRolled && cupState === 'idle') {
       aiTimerRef.current = window.setTimeout(() => {
+        cupPhaseRef.current = 'shaking';
         setCupState('shaking');
         window.setTimeout(() => {
+          cupPhaseRef.current = 'tipping';
           setCupState('tipping');
           window.setTimeout(() => {
             const rolled = rollThreeDice();
+            cupPhaseRef.current = 'idle';
             setCupState('idle');
             setGame((curr) => {
               if (curr.currentTurn !== 1 || curr.hasRolled) return curr;
-              return applyThreeDiceRoll(curr, rolled, playerNames).nextState;
+              return applyThreeDiceRoll(curr, rolled, playerNamesRef.current).nextState;
             });
           }, 380);
         }, 420);
@@ -597,10 +651,10 @@ export function GamesView() {
         setGame((curr) => {
           const aiMove = chooseBestAiMove(curr);
           if (aiMove === null) return curr;
-          const res = applyTokenMove(curr, aiMove, playerNames);
+          const res = applyTokenMove(curr, aiMove, playerNamesRef.current);
           if (res.nextState.winner !== null) {
-            recordWin(res.nextState.winner, `${res.nextState.winner}-${Date.now()}`);
-            showToast(`🏆 فاز ${playerNames[res.nextState.winner]} في لعبة Six (سيس)!`, 'warm');
+            recordWinRef.current(res.nextState.winner, `${res.nextState.winner}-${Date.now()}`);
+            showToastRef.current(`🏆 فاز ${playerNamesRef.current[res.nextState.winner]} في لعبة Six (سيس)!`, 'warm');
           }
           return res.nextState;
         });
@@ -610,13 +664,22 @@ export function GamesView() {
     return () => {
       if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
     };
-  }, [screen, game, cupState, playerNames, showToast, recordWin]);
+  }, [screen, game, cupState]);
 
-  const startNewMatch = (mode: LudoMode, variant: LudoVariant) => {
+  const enterOrStartMatch = (mode: LudoMode, variant: LudoVariant, forceReset: boolean) => {
     if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
     stopShakeHaptics();
     lastRecordedWinnerRef.current = null;
+    cupPhaseRef.current = 'idle';
     setCupState('idle');
+
+    // In Online mode from Lobby (forceReset = false): join existing live match cleanly without overwriting partner!
+    if (mode === 'online' && !forceReset && canUseCloudRealtime) {
+      lastSyncVersionRef.current = 0;
+      setGame((prev) => ({ ...prev, mode: 'online', variant }));
+      setScreen('playing');
+      return;
+    }
 
     const fresh = createInitialLudoState(mode, variant);
     const initAvatars: [PlayerAvatarConfig, PlayerAvatarConfig] = [...DEFAULT_AVATARS] as [
@@ -912,7 +975,7 @@ export function GamesView() {
           type="button"
           onClick={() => {
             triggerHaptic(18);
-            startNewMatch(selectedMode, selectedVariant);
+            enterOrStartMatch(selectedMode, selectedVariant, false);
           }}
           className="w-full min-h-[54px] rounded-2xl bg-gradient-to-l from-[#A2185B] to-[#87134B] hover:opacity-95 text-white text-base font-bold shadow-lg shadow-[#A2185B]/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
         >
@@ -1212,7 +1275,7 @@ export function GamesView() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => startNewMatch(game.mode, game.variant)}
+                    onClick={() => enterOrStartMatch(game.mode, game.variant, true)}
                     className="min-h-[42px] px-5 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold"
                   >
                     جولة جديدة 🎲
@@ -1409,7 +1472,7 @@ export function GamesView() {
         avatar={myAvatar}
         onChangeAvatar={handleChangeMyAvatar}
         inMatch
-        onRestartMatch={() => startNewMatch(game.mode, game.variant)}
+        onRestartMatch={() => enterOrStartMatch(game.mode, game.variant, true)}
         onLeaveToLobby={() => setScreen('lobby')}
       />
     </div>

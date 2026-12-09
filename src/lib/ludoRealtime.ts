@@ -1,3 +1,4 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { LudoGameState } from './ludoEngine';
 import { supabase } from './supabase';
 
@@ -9,6 +10,11 @@ export interface OnlineMatchRow {
   state: LudoGameState;
   updated_by: string | null;
   updated_at: string;
+}
+
+export interface OnlineMatchConnection {
+  broadcastState: (state: LudoGameState, updatedBy: string) => void;
+  unsubscribe: () => void;
 }
 
 export async function fetchOnlineLudoMatch(coupleId: string): Promise<OnlineMatchRow | null> {
@@ -42,6 +48,9 @@ export async function upsertOnlineLudoMatch(params: {
     },
     { onConflict: 'couple_id' }
   );
+  if (error) {
+    console.warn('[Six Online] upsertOnlineLudoMatch error:', error.message);
+  }
   return !error;
 }
 
@@ -51,15 +60,21 @@ export function subscribeOnlineLudoMatch(params: {
   onRemoteState: (state: LudoGameState, updatedBy: string | null) => void;
   onPresenceChange: (partnerOnline: boolean) => void;
   onStatusChange?: (connected: boolean) => void;
-}): () => void {
+}): OnlineMatchConnection {
   const client = supabase;
   if (!client) {
     params.onStatusChange?.(false);
-    return () => {};
+    return {
+      broadcastState: () => {},
+      unsubscribe: () => {},
+    };
   }
 
-  const channel = client.channel(`rafeek-ludo-${params.coupleId}`, {
+  let isSubscribed = false;
+
+  const channel: RealtimeChannel = client.channel(`rafeek-ludo-${params.coupleId}`, {
     config: {
+      broadcast: { self: false },
       presence: {
         key: params.userId,
       },
@@ -67,6 +82,14 @@ export function subscribeOnlineLudoMatch(params: {
   });
 
   channel
+    // 1. Ultra-fast WebSocket Broadcast (<50ms direct spouse-to-spouse delivery!)
+    .on('broadcast', { event: 'six_state' }, (msg) => {
+      const payload = msg.payload as { state?: LudoGameState; updatedBy?: string } | null;
+      if (!payload?.state) return;
+      if (payload.updatedBy && payload.updatedBy === params.userId) return;
+      params.onRemoteState(payload.state, payload.updatedBy ?? null);
+    })
+    // 2. Database Postgres Changes backup (guarantees durability even if a broadcast packet was missed)
     .on(
       'postgres_changes',
       {
@@ -78,6 +101,7 @@ export function subscribeOnlineLudoMatch(params: {
       (payload) => {
         const row = payload.new as Partial<OnlineMatchRow> | null;
         if (!row?.state) return;
+        if (row.updated_by && row.updated_by === params.userId) return;
         params.onRemoteState(row.state, row.updated_by ?? null);
       }
     )
@@ -89,17 +113,30 @@ export function subscribeOnlineLudoMatch(params: {
     })
     .subscribe(async (status) => {
       if (status === 'SUBSCRIBED') {
+        isSubscribed = true;
         params.onStatusChange?.(true);
         await channel.track({
           user_id: params.userId,
           online_at: new Date().toISOString(),
         });
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
+        isSubscribed = false;
         params.onStatusChange?.(false);
       }
     });
 
-  return () => {
-    void client.removeChannel(channel);
+  return {
+    broadcastState: (state: LudoGameState, updatedBy: string) => {
+      if (!isSubscribed) return;
+      void channel.send({
+        type: 'broadcast',
+        event: 'six_state',
+        payload: { state, updatedBy },
+      });
+    },
+    unsubscribe: () => {
+      isSubscribed = false;
+      void client.removeChannel(channel);
+    },
   };
 }
