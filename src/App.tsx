@@ -111,8 +111,8 @@ export function App() {
 
   return (
     <div className="min-h-screen max-w-lg mx-auto flex flex-col">
-      {/* Top Bar (SRS 6.1.1 Wireframe) */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F9]/92 dark:bg-[#0F1423]/92 backdrop-blur-md px-4 pt-3.5 pb-3 border-b border-[#E8DCE3]/70 dark:border-[#232D47]/80">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 bg-[#F5F7FA]/92 dark:bg-[#0D121C]/92 backdrop-blur-md px-4 pt-3.5 pb-3 border-b border-[#E7ECF2]/80 dark:border-[#1E273B]/80">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="shrink-0 dark:bg-[#FAF7F9]/95 dark:px-1.5 dark:py-1 dark:rounded-xl">
@@ -174,6 +174,7 @@ export function App() {
             onOpenCheerModal={() => setCheerOpen(true)}
             onJumpToAdhkar={handleJumpToAdhkar}
             onOpenMushaf={() => setActiveTab('mushaf')}
+            onOpenGames={() => setActiveTab('games')}
           />
         )}
         {activeTab === 'adhkar' && (
@@ -205,30 +206,32 @@ export function App() {
         </div>
       )}
 
-      {/* Fixed Bottom Navigation Bar (SRS 6.1.1 & 9.1) */}
+      {/* Floating Pill Bottom Navigation Dock */}
       <nav
         aria-label="التنقل الرئيسي"
-        className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#141A2E]/95 backdrop-blur-md border-t border-[#E8DCE3] dark:border-[#232D47] pb-safe"
+        className="fixed bottom-0 left-0 right-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1 pointer-events-none"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-6 px-1 pt-2">
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 transition ${
-                  active
-                    ? 'text-[#A2185B] dark:text-[#F279B2] font-bold'
-                    : 'text-[#6C7A82] dark:text-[#8E9BA8]'
-                }`}
-              >
-                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : ''}`} />
-                <span className="text-[10px]">{label}</span>
-              </button>
-            );
-          })}
+        <div className="max-w-lg mx-auto pointer-events-auto rounded-[28px] bg-white/96 dark:bg-[#171E2E]/96 backdrop-blur-md border border-[#ECEFF4] dark:border-[#232D47] shadow-[0_8px_30px_rgba(15,23,42,0.10)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] px-1.5 py-1.5">
+          <div className="grid grid-cols-6 gap-0.5">
+            {navItems.map(({ id, label, icon: Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`min-h-[50px] rounded-2xl flex flex-col items-center justify-center gap-1 transition ${
+                    active
+                      ? 'bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] font-bold'
+                      : 'text-[#6C7A82] dark:text-[#8E9BA8] hover:text-[#1C252C] dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.4]' : ''}`} />
+                  <span className="text-[10px] leading-none">{label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </nav>
 

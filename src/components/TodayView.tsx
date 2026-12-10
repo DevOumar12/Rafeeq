@@ -1,4 +1,22 @@
-﻿import { BookOpen, Check, Flame, Heart, Sparkles, Sun, Moon, Sunset, ChevronLeft } from 'lucide-react';
+﻿import { useState, type ReactNode } from 'react';
+import {
+  BookHeart,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  Eye,
+  EyeOff,
+  Flame,
+  Gamepad2,
+  Heart,
+  ListChecks,
+  Moon,
+  Sparkles,
+  Sun,
+  Sunset,
+  Target,
+  Zap,
+} from 'lucide-react';
 import { calculateHabitStage, getEffectiveDate, getUserDailyProgress } from '../lib/habitEngine';
 import { useRafeekStore } from '../store/useRafeekStore';
 import type { AdhkarGroupId } from '../types';
@@ -8,11 +26,87 @@ interface TodayViewProps {
   onOpenCheerModal: () => void;
   onJumpToAdhkar: (group: AdhkarGroupId) => void;
   onOpenMushaf: () => void;
+  onOpenGames: () => void;
 }
 
-export function TodayView({ onOpenCheerModal, onJumpToAdhkar, onOpenMushaf }: TodayViewProps) {
+type WidgetKey = 'quick' | 'worship' | 'habits';
+const HIDDEN_WIDGETS_KEY = 'rafeek_hidden_widgets_v1';
+
+function WidgetCard({
+  title,
+  icon,
+  iconBgClass,
+  collapsed,
+  onToggleCollapse,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  iconBgClass: string;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="bg-white dark:bg-[#171E2E] rounded-[26px] p-4.5 shadow-[0_6px_24px_rgba(15,23,42,0.05)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.3)] border border-[#ECEFF4] dark:border-[#232D47] transition">
+      <div className={`flex items-center justify-between gap-2 ${collapsed ? '' : 'mb-4'}`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${iconBgClass}`}
+          >
+            {icon}
+          </span>
+          <h2 className="text-[15px] font-bold text-[#1C252C] dark:text-white truncate">
+            {title}
+          </h2>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="w-9 h-9 rounded-xl flex items-center justify-center text-[#94A3B8] hover:text-[#475569] dark:text-[#7E8BA3] dark:hover:text-white hover:bg-[#F5F7FA] dark:hover:bg-[#1F293D] transition shrink-0"
+          aria-label={collapsed ? `إظهار ${title}` : `إخفاء ${title}`}
+          title={collapsed ? 'إظهار الودجت' : 'إخفاء الودجت'}
+        >
+          {collapsed ? <Eye className="w-[18px] h-[18px]" /> : <EyeOff className="w-[18px] h-[18px]" />}
+        </button>
+      </div>
+
+      {!collapsed && children}
+    </section>
+  );
+}
+
+export function TodayView({
+  onOpenCheerModal,
+  onJumpToAdhkar,
+  onOpenMushaf,
+  onOpenGames,
+}: TodayViewProps) {
   const { user, partner, habits, dailyLogs, quranWird, cheers, toggleHabitToday } =
     useRafeekStore();
+
+  const [hiddenWidgets, setHiddenWidgets] = useState<Record<WidgetKey, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(HIDDEN_WIDGETS_KEY);
+      if (raw) return JSON.parse(raw) as Record<WidgetKey, boolean>;
+    } catch {
+      // ignore
+    }
+    return { quick: false, worship: false, habits: false };
+  });
+
+  const toggleWidget = (key: WidgetKey) => {
+    setHiddenWidgets((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem(HIDDEN_WIDGETS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const today = getEffectiveDate();
   if (!user) return null;
@@ -24,93 +118,157 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar, onOpenMushaf }: To
 
   const isDoneToday = (habitId: string) =>
     dailyLogs.some(
-      (l) => l.habitId === habitId && l.userId === user.id && l.logDate === today && (l.isCompleted || l.isRestDay)
+      (l) =>
+        l.habitId === habitId &&
+        l.userId === user.id &&
+        l.logDate === today &&
+        (l.isCompleted || l.isRestDay)
     );
 
   const worshipHabits = habits.filter((h) => h.category === 'worship');
-  const otherHabits = habits.filter((h) => h.category !== 'worship' && (h.ownerId === null || h.ownerId === user.id));
+  const otherHabits = habits.filter(
+    (h) => h.category !== 'worship' && (h.ownerId === null || h.ownerId === user.id)
+  );
   const latestIncomingCheer = cheers.find((c) => c.senderId !== user.id);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PwaInstallBanner />
 
-      {/* Latest Incoming Cheer Banner */}
+      {/* Latest Incoming Cheer Pill */}
       {latestIncomingCheer && (
-        <div className="bg-[#2DAAE1]/15 border border-[#2DAAE1]/35 rounded-2xl px-4 py-3 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#2DAAE1]/25 text-[#1B7EA8] dark:text-[#7AD2F6] flex items-center justify-center shrink-0">
+        <div className="bg-white dark:bg-[#171E2E] rounded-[22px] px-4 py-3 shadow-[0_4px_18px_rgba(15,23,42,0.04)] border border-[#2DAAE1]/30 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-[#2DAAE1]/12 text-[#2DAAE1] flex items-center justify-center shrink-0">
             <Heart className="w-4 h-4 fill-current" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-[#1B7EA8] dark:text-[#7AD2F6]">
               تشجيع من {latestIncomingCheer.senderName}
             </p>
-            <p className="text-xs text-[#3C4850] dark:text-[#D3DDE5] truncate">
+            <p className="text-xs text-[#475569] dark:text-[#CBD5E1] truncate">
               {latestIncomingCheer.message}
             </p>
           </div>
         </div>
       )}
 
-      {/* Dual Progress Cards: You vs Partner (FR-UI-02, SRS 6.1.1) */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* You Card */}
-        <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241]">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[#5C6B73] dark:text-[#9BA8B4]">أنت</span>
-            <span className="text-base font-bold text-[#A2185B] dark:text-[#F279B2]">
+      {/* 1. Top Dual Summary Widget Card (You vs Partner) */}
+      <section className="bg-white dark:bg-[#171E2E] rounded-[26px] p-4 shadow-[0_6px_24px_rgba(15,23,42,0.05)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.3)] border border-[#ECEFF4] dark:border-[#232D47]">
+        <div className="grid grid-cols-2 gap-3">
+          {/* You Metric Tile */}
+          <div className="rounded-2xl bg-[#F4F6FA] dark:bg-[#101624] px-3.5 py-3.5 flex flex-col justify-between text-center">
+            <span className="text-[22px] font-bold text-[#A2185B] dark:text-[#F279B2] leading-tight">
               {myProgress.percentage}%
             </span>
-          </div>
-          <div className="h-2.5 w-full rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden mb-2.5">
-            <div
-              className="h-full rounded-full bg-[#A2185B] transition-all duration-500"
-              style={{ width: `${myProgress.percentage}%` }}
-            />
-          </div>
-          <p className="text-xs text-[#5C6B73] dark:text-[#9BA8B4]">
-            {myProgress.completed} / {myProgress.total} أهداف اليوم
-          </p>
-        </div>
-
-        {/* Partner Card */}
-        <div className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#5C6B73] dark:text-[#9BA8B4] truncate">
-                {partner?.fullName ?? 'شريكك'}
-              </span>
-              <span className="text-base font-bold text-[#2DAAE1]">
-                {partnerProgress.percentage}%
-              </span>
+            <span className="text-xs font-bold text-[#334155] dark:text-[#E2E8F0] mt-1">
+              إنجازك اليوم
+            </span>
+            <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden mt-2.5">
+              <div
+                className="h-full rounded-full bg-[#A2185B] transition-all duration-500"
+                style={{ width: `${myProgress.percentage}%` }}
+              />
             </div>
-            <div className="h-2.5 w-full rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden mb-2.5">
+            <p className="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1.5">
+              {myProgress.completed} / {myProgress.total} أهداف
+            </p>
+          </div>
+
+          {/* Partner Metric Tile */}
+          <div className="rounded-2xl bg-[#F4F6FA] dark:bg-[#101624] px-3.5 py-3.5 flex flex-col justify-between text-center">
+            <span className="text-[22px] font-bold text-[#2DAAE1] leading-tight">
+              {partnerProgress.percentage}%
+            </span>
+            <span className="text-xs font-bold text-[#334155] dark:text-[#E2E8F0] mt-1 truncate">
+              {partner?.fullName ?? 'شريكك'}
+            </span>
+            <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] dark:bg-[#1E293B] overflow-hidden mt-2.5">
               <div
                 className="h-full rounded-full bg-[#2DAAE1] transition-all duration-500"
                 style={{ width: `${partnerProgress.percentage}%` }}
               />
             </div>
+            <button
+              type="button"
+              onClick={onOpenCheerModal}
+              className="mt-2 min-h-[28px] px-2.5 rounded-xl bg-white dark:bg-[#171E2E] border border-[#E2E8F0] dark:border-[#2A3550] text-[11px] font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center justify-center gap-1 hover:border-[#A2185B]/40 transition"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>إرسال تشجيع</span>
+            </button>
           </div>
+        </div>
+      </section>
 
+      {/* 2. Quick Access Widget ("وصول سريع" — 3 Dashed Tiles) */}
+      <WidgetCard
+        title="وصول سريع"
+        icon={<Zap className="w-5 h-5" />}
+        iconBgClass="bg-[#A2185B]/10 text-[#A2185B] dark:bg-[#A2185B]/20 dark:text-[#F279B2]"
+        collapsed={hiddenWidgets.quick}
+        onToggleCollapse={() => toggleWidget('quick')}
+      >
+        <div className="grid grid-cols-3 gap-2.5">
+          {/* Featured Tile: Mushaf */}
           <button
             type="button"
-            onClick={onOpenCheerModal}
-            className="w-full min-h-[36px] rounded-xl bg-[#A2185B]/10 hover:bg-[#A2185B]/20 text-[#A2185B] dark:text-[#F279B2] text-xs font-bold flex items-center justify-center gap-1.5 transition"
+            onClick={onOpenMushaf}
+            className="rounded-2xl bg-[#A2185B]/[0.04] dark:bg-[#A2185B]/10 border border-dashed border-[#A2185B]/40 py-4 px-2 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.98] transition"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>إرسال تشجيع</span>
+            <span className="w-11 h-11 rounded-full bg-[#A2185B]/12 dark:bg-[#A2185B]/25 text-[#A2185B] dark:text-[#F279B2] flex items-center justify-center">
+              <BookOpen className="w-5 h-5" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-xs font-bold text-[#A2185B] dark:text-[#F279B2]">المصحف</p>
+              <p className="text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                صفحة {quranWird.currentPage}
+              </p>
+            </div>
+          </button>
+
+          {/* Tile 2: Daily Adhkar */}
+          <button
+            type="button"
+            onClick={() => onJumpToAdhkar('morning')}
+            className="rounded-2xl bg-[#F6F8FB] dark:bg-[#101624] border border-dashed border-[#CBD5E1] dark:border-[#2A3550] py-4 px-2 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.98] transition"
+          >
+            <span className="w-11 h-11 rounded-full bg-[#E2E8F0]/75 dark:bg-white/10 text-[#475569] dark:text-[#CBD5E1] flex items-center justify-center">
+              <BookHeart className="w-5 h-5" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-xs font-bold text-[#334155] dark:text-[#E2E8F0]">الأذكار</p>
+              <p className="text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                اليومية
+              </p>
+            </div>
+          </button>
+
+          {/* Tile 3: Six Game */}
+          <button
+            type="button"
+            onClick={onOpenGames}
+            className="rounded-2xl bg-[#F6F8FB] dark:bg-[#101624] border border-dashed border-[#CBD5E1] dark:border-[#2A3550] py-4 px-2 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.98] transition"
+          >
+            <span className="w-11 h-11 rounded-full bg-[#E2E8F0]/75 dark:bg-white/10 text-[#475569] dark:text-[#CBD5E1] flex items-center justify-center">
+              <Gamepad2 className="w-5 h-5" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-xs font-bold text-[#334155] dark:text-[#E2E8F0]">لعبة سيس</p>
+              <p className="text-[10px] font-semibold text-[#2DAAE1] mt-0.5">أونلاين</p>
+            </div>
           </button>
         </div>
-      </div>
+      </WidgetCard>
 
-      {/* Daily Worship Section */}
-      <section>
-        <div className="flex items-center justify-between mb-2.5 px-1">
-          <h2 className="text-sm font-bold text-[#1C252C] dark:text-white">العبادات اليومية</h2>
-          <span className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">نقرة واحدة للبدء</span>
-        </div>
-
-        <div className="bg-white dark:bg-[#1B2430] rounded-2xl shadow-sm border border-[#E8DCE3] dark:border-[#263241] divide-y divide-[#EFE5EB] dark:divide-[#263241]">
+      {/* 3. Daily Worship List Widget (Clean Divider Style) */}
+      <WidgetCard
+        title="العبادات اليومية"
+        icon={<ListChecks className="w-5 h-5" />}
+        iconBgClass="bg-[#2DAAE1]/12 text-[#2DAAE1] dark:bg-[#2DAAE1]/20 dark:text-[#7AD2F6]"
+        collapsed={hiddenWidgets.worship}
+        onToggleCollapse={() => toggleWidget('worship')}
+      >
+        <div className="divide-y divide-[#F1F5F9] dark:divide-[#232D47]">
           {worshipHabits.map((habit) => {
             const done = isDoneToday(habit.id);
             const isAdhkar =
@@ -120,142 +278,162 @@ export function TodayView({ onOpenCheerModal, onJumpToAdhkar, onOpenMushaf }: To
             const isQuran = habit.linkedAdhkar === 'quran';
 
             return (
-              <div key={habit.id} className="p-3.5 flex items-center gap-3">
+              <div
+                key={habit.id}
+                className="py-3 first:pt-0.5 last:pb-0.5 flex items-center gap-3"
+              >
                 <button
                   type="button"
                   onClick={() => void toggleHabitToday(habit.id)}
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition ${
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition ${
                     done
-                      ? 'bg-[#A2185B] text-white'
-                      : 'bg-[#FAF7F9] dark:bg-[#121820] text-[#5C6B73] border border-[#E8DCE3] dark:border-[#2A3747]'
+                      ? 'bg-[#16A34A]/15 text-[#16A34A] dark:bg-[#16A34A]/25 dark:text-[#4ADE80]'
+                      : 'bg-[#A2185B]/10 text-[#A2185B] dark:bg-[#A2185B]/20 dark:text-[#F279B2]'
                   }`}
                   aria-label={`تبديل حالة ${habit.title}`}
                 >
                   {done ? (
-                    <Check className="w-5 h-5" />
+                    <Check className="w-5 h-5 stroke-[2.6]" />
                   ) : habit.linkedAdhkar === 'morning' ? (
-                    <Sun className="w-5 h-5 text-[#2DAAE1]" />
+                    <Sun className="w-[18px] h-[18px]" />
                   ) : habit.linkedAdhkar === 'evening' ? (
-                    <Sunset className="w-5 h-5 text-[#2DAAE1]" />
+                    <Sunset className="w-[18px] h-[18px]" />
                   ) : habit.linkedAdhkar === 'sleep' ? (
-                    <Moon className="w-5 h-5 text-[#A2185B]" />
+                    <Moon className="w-[18px] h-[18px]" />
                   ) : (
-                    <BookOpen className="w-5 h-5 text-[#A2185B]" />
+                    <BookOpen className="w-[18px] h-[18px]" />
                   )}
                 </button>
 
                 <div className="flex-1 min-w-0">
                   <p
-                    className={`text-sm font-semibold truncate ${
-                      done ? 'line-through text-[#8C98A0]' : ''
+                    className={`text-[13px] font-bold truncate ${
+                      done
+                        ? 'text-[#94A3B8] line-through'
+                        : 'text-[#1C252C] dark:text-white'
                     }`}
                   >
                     {habit.title}
                   </p>
-                  <p className="text-xs text-[#5C6B73] dark:text-[#9BA8B4] mt-0.5">
+                  <p className="text-[11px] text-[#94A3B8] dark:text-[#8E9BB5] mt-0.5 truncate">
                     {isQuran
-                      ? `صفحة ${quranWird.currentPage} • قرأت ${quranWird.pagesReadToday}/${quranWird.dailyGoalPages} اليوم`
-                      : done
-                        ? 'مكتمل بحمد الله ✨'
-                        : `سلسلة ${habit.currentStreak} يوم`}
+                      ? `صفحة ${quranWird.currentPage} • ${quranWird.pagesReadToday}/${quranWird.dailyGoalPages} اليوم`
+                      : `سلسلة ${habit.currentStreak} يوم`}
                   </p>
                 </div>
 
-                {isAdhkar && (
+                {done ? (
+                  <span className="text-xs font-bold text-[#16A34A] dark:text-[#4ADE80] shrink-0">
+                    مكتمل ✓
+                  </span>
+                ) : isAdhkar ? (
                   <button
                     type="button"
                     onClick={() => onJumpToAdhkar(habit.linkedAdhkar as AdhkarGroupId)}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#121820] text-xs font-semibold text-[#A2185B] dark:text-[#F279B2] flex items-center gap-1"
+                    className="min-h-[34px] px-3 rounded-xl bg-[#F4F6FA] dark:bg-[#101624] text-xs font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center gap-0.5 shrink-0 transition hover:bg-[#A2185B]/10"
                   >
                     <span>اقرأ</span>
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
-                )}
-
-                {isQuran && (
+                ) : isQuran ? (
                   <button
                     type="button"
                     onClick={onOpenMushaf}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#A2185B]/10 hover:bg-[#A2185B]/15 text-xs font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center gap-1 transition"
+                    className="min-h-[34px] px-3 rounded-xl bg-[#A2185B]/10 text-xs font-bold text-[#A2185B] dark:text-[#F279B2] inline-flex items-center gap-0.5 shrink-0 transition hover:bg-[#A2185B]/15"
                   >
-                    <span>افتح المصحف</span>
+                    <span>المصحف</span>
                     <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
+                ) : (
+                  <span className="text-xs font-bold text-[#2DAAE1] shrink-0">
+                    {habit.currentStreak} يوم
+                  </span>
                 )}
               </div>
             );
           })}
         </div>
-      </section>
+      </WidgetCard>
 
-      {/* Personal & Shared Habits Section */}
-      <section>
-        <div className="flex items-center justify-between mb-2.5 px-1">
-          <h2 className="text-sm font-bold text-[#1C252C] dark:text-white">عاداتي وأهدافي</h2>
-          <span className="text-[11px] text-[#5C6B73] dark:text-[#9BA8B4]">مؤشر 21 / 66 يوماً</span>
-        </div>
+      {/* 4. Personal & Shared Habits List Widget */}
+      {otherHabits.length > 0 && (
+        <WidgetCard
+          title="عاداتي وأهدافي"
+          icon={<Target className="w-5 h-5" />}
+          iconBgClass="bg-[#A2185B]/10 text-[#A2185B] dark:bg-[#A2185B]/20 dark:text-[#F279B2]"
+          collapsed={hiddenWidgets.habits}
+          onToggleCollapse={() => toggleWidget('habits')}
+        >
+          <div className="divide-y divide-[#F1F5F9] dark:divide-[#232D47]">
+            {otherHabits.map((habit) => {
+              const done = isDoneToday(habit.id);
+              const stage = calculateHabitStage(habit.currentStreak);
 
-        <div className="space-y-2.5">
-          {otherHabits.map((habit) => {
-            const done = isDoneToday(habit.id);
-            const stage = calculateHabitStage(habit.currentStreak);
-
-            return (
-              <div
-                key={habit.id}
-                className="bg-white dark:bg-[#1B2430] rounded-2xl p-4 shadow-sm border border-[#E8DCE3] dark:border-[#263241]"
-              >
-                <div className="flex items-center gap-3">
+              return (
+                <div
+                  key={habit.id}
+                  className="py-3 first:pt-0.5 last:pb-0.5 flex items-center gap-3"
+                >
                   <button
                     type="button"
                     onClick={() => void toggleHabitToday(habit.id)}
-                    className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition ${
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition ${
                       done
-                        ? 'bg-[#A2185B] text-white'
-                        : 'bg-[#FAF7F9] dark:bg-[#121820] border border-[#E8DCE3] dark:border-[#2A3747]'
+                        ? 'bg-[#16A34A]/15 text-[#16A34A] dark:bg-[#16A34A]/25 dark:text-[#4ADE80]'
+                        : 'bg-[#F4F6FA] dark:bg-[#101624] border border-[#E2E8F0] dark:border-[#2A3550] text-[#94A3B8]'
                     }`}
                     aria-label={`إتمام ${habit.title}`}
                   >
-                    {done && <Check className="w-5 h-5" />}
+                    {done ? (
+                      <Check className="w-5 h-5 stroke-[2.6]" />
+                    ) : (
+                      <Flame className="w-4 h-4" />
+                    )}
                   </button>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className={`text-sm font-semibold truncate ${done ? 'line-through text-[#8C98A0]' : ''}`}>
-                        {habit.title}
-                      </p>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#2DAAE1] shrink-0">
-                        <Flame className="w-3.5 h-3.5 fill-current" />
-                        <span>
-                          {habit.currentStreak}/{stage.nextMilestone} يوم
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="flex-1 h-2 rounded-full bg-[#F1EBF0] dark:bg-[#121820] overflow-hidden relative">
+                    <p
+                      className={`text-[13px] font-bold truncate ${
+                        done
+                          ? 'text-[#94A3B8] line-through'
+                          : 'text-[#1C252C] dark:text-white'
+                      }`}
+                    >
+                      {habit.title}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <div className="flex-1 h-1.5 rounded-full bg-[#F1F5F9] dark:bg-[#101624] overflow-hidden relative">
                         <div
                           className="h-full rounded-full bg-[#A2185B] transition-all duration-500"
                           style={{ width: `${stage.progressPercent}%` }}
                         />
-                        {/* 21-day milestone tick (~32%) */}
                         <div
                           className="absolute top-0 bottom-0 w-0.5 bg-[#2DAAE1]"
                           style={{ right: '31.8%' }}
                           title="محطة 21 يوماً"
                         />
                       </div>
-                      <span className="text-[11px] font-medium text-[#5C6B73] dark:text-[#9BA8B4] shrink-0">
+                      <span className="text-[10px] font-semibold text-[#94A3B8] shrink-0">
                         {stage.stageLabel}
                       </span>
                     </div>
                   </div>
+
+                  <span
+                    className={`text-xs font-bold shrink-0 ${
+                      done
+                        ? 'text-[#16A34A] dark:text-[#4ADE80]'
+                        : 'text-[#2DAAE1]'
+                    }`}
+                  >
+                    {habit.currentStreak}/{stage.nextMilestone} يوم
+                  </span>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              );
+            })}
+          </div>
+        </WidgetCard>
+      )}
     </div>
   );
 }
