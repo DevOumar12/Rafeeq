@@ -16,8 +16,10 @@ import {
   MicOff,
   PhoneOff,
   Play,
+  Plus,
   Settings,
   Share2,
+  Smile,
   Sparkles,
   Star,
   Trophy,
@@ -26,6 +28,8 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  X,
+  Zap,
 } from 'lucide-react';
 import { triggerHaptic } from '../lib/hardware';
 import {
@@ -88,6 +92,8 @@ const GAME_REACTIONS = [
   'انتظر دوري 😄',
   'بالتوفيق يا رفيقي 💛',
 ];
+
+const QUICK_EMOJIS = ['😄', '🔥', '👏', '❤️', '😮', '🏆'];
 
 const CONFETTI_PIECES = [
   { left: '8%', delay: '0s', color: '#A2185B', size: 'w-2.5 h-2.5' },
@@ -229,6 +235,10 @@ export function GamesView() {
   const [screen, setScreen] = useState<'hub' | 'lobby' | 'playing'>('hub');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
+  const [emojiTrayOpen, setEmojiTrayOpen] = useState(false);
+  const [tableCodeModalOpen, setTableCodeModalOpen] = useState(false);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [joinModalOpen, setJoinModalOpen] = useState(false);
 
   const canUseCloudRealtime = isSupabaseConfigured && !isDemoMode && Boolean(couple?.id && user?.id);
 
@@ -304,6 +314,7 @@ export function GamesView() {
         setJoinCodeInput(pending);
         setSelectedMode('online');
         setScreen('lobby');
+        setJoinModalOpen(true);
       }
     } catch {
       // ignore
@@ -933,7 +944,8 @@ export function GamesView() {
     setCreatedRoomCode(code);
     await pushOnlineState(withRoom);
     setRoomBusy(false);
-    showToast(`تم إنشاء كود الغرفة: ${code} — أرسله عبر واتساب 💬`, 'success');
+    setTableCodeModalOpen(true);
+    setScreen('playing');
   };
 
   const handleCopyRoomCode = async (code: string) => {
@@ -999,6 +1011,8 @@ export function GamesView() {
     setGame(normalized);
     setCreatedRoomCode(activeCode);
     setRoomBusy(false);
+    setJoinModalOpen(false);
+    setTableCodeModalOpen(false);
     setScreen('playing');
     showToast('تم الانضمام للغرفة بنجاح 🎲 بالتوفيق!', 'success');
   };
@@ -1241,18 +1255,18 @@ export function GamesView() {
           </div>
         </div>
 
-        {/* Step 2: Choose Variant */}
-        <div className="space-y-2.5">
-          <p className="text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] px-1">
-            2. اختر نوع الجولة
+        {/* Step 2: Choose Variation (Circular Icon Chips — Ludo-style UX in Rafeek theme) */}
+        <div className="bg-white dark:bg-[#181F33] rounded-[26px] p-4 shadow-[0_6px_24px_rgba(15,23,42,0.05)] border border-[#ECEFF4] dark:border-[#232D47] space-y-3">
+          <p className="text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] text-center">
+            اختر نوع الجولة
           </p>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             {(
               [
-                ['classic', 'سيس كلاسيك', '4 قطع لكل لاعب'],
-                ['quick', 'جولة سريعة', 'قطعتان لكل لاعب'],
-              ] as [LudoVariant, string, string][]
-            ).map(([id, title, subtitle]) => {
+                ['classic', 'كلاسيك', '4 قطع لكل لاعب', Star],
+                ['quick', 'سريع', 'قطعتان لكل لاعب', Zap],
+              ] as [LudoVariant, string, string, typeof Star][]
+            ).map(([id, title, subtitle, Icon]) => {
               const active = selectedVariant === id;
               return (
                 <button
@@ -1262,162 +1276,155 @@ export function GamesView() {
                     triggerHaptic(10);
                     setSelectedVariant(id);
                   }}
-                  className={`p-4 rounded-2xl border-2 text-center transition ${
+                  className={`p-3.5 rounded-2xl border-2 flex flex-col items-center text-center gap-2 transition ${
                     active
-                      ? 'bg-[#2DAAE1]/15 border-[#2DAAE1]'
-                      : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47]'
+                      ? 'bg-[#A2185B]/[0.06] border-[#A2185B]'
+                      : 'bg-[#F6F8FB] dark:bg-[#0F1423] border-transparent'
                   }`}
                 >
-                  <p className="text-sm font-bold text-[#1C252C] dark:text-white">{title}</p>
-                  <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5] mt-0.5">{subtitle}</p>
+                  <span
+                    className={`w-14 h-14 rounded-full flex items-center justify-center transition ${
+                      active
+                        ? 'bg-gradient-to-br from-[#A2185B] to-[#C42573] text-white shadow-md shadow-[#A2185B]/30 ring-4 ring-[#A2185B]/15'
+                        : 'bg-[#E2E8F0]/80 dark:bg-[#1E293B] text-[#64748B] dark:text-[#94A3B8]'
+                    }`}
+                  >
+                    <Icon className="w-6 h-6" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-[#1C252C] dark:text-white">{title}</p>
+                    <p className="text-[11px] text-[#64748B] dark:text-[#8E9BB5]">{subtitle}</p>
+                  </div>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Step 3: Online Room Invite Code via WhatsApp (only in online mode) */}
+        {/* Primary START CTA */}
+        <div className="space-y-2">
+          <button
+            type="button"
+            disabled={roomBusy}
+            onClick={() => {
+              triggerHaptic(18);
+              if (selectedMode === 'online' && canUseCloudRealtime) {
+                void handleCreateRoomInvite();
+              } else {
+                enterOrStartMatch(selectedMode, selectedVariant, false);
+              }
+            }}
+            className="w-full min-h-[54px] rounded-2xl bg-gradient-to-l from-[#A2185B] to-[#87134B] hover:opacity-95 disabled:opacity-60 text-white text-base font-bold shadow-lg shadow-[#A2185B]/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
+          >
+            <Play className="w-5 h-5 fill-current" />
+            <span>
+              {roomBusy
+                ? 'جاري تجهيز الغرفة...'
+                : selectedMode === 'online'
+                  ? 'ابدأ غرفة خاصة (كود دعوة)'
+                  : 'ابدأ المباراة الآن'}
+            </span>
+          </button>
+
+          {selectedMode === 'online' && canUseCloudRealtime && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(12);
+                setTableCodeModalOpen(false);
+                enterOrStartMatch('online', selectedVariant, false);
+              }}
+              className="w-full min-h-[42px] rounded-xl text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] hover:text-[#A2185B] transition"
+            >
+              متابعة المباراة الجارية دون كود جديد
+            </button>
+          )}
+        </div>
+
+        {/* Bottom "Have a Private Table Code? [Join]" Bar (Image 4 UX in Rafeek style) */}
         {selectedMode === 'online' && canUseCloudRealtime && (
-          <div className="space-y-3 rounded-2xl p-4 bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] shadow-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-[#25D366]/15 text-[#1CA64C] dark:text-[#4ADE80] flex items-center justify-center shrink-0">
-                  <Share2 className="w-4 h-4" />
-                </span>
-                <div>
-                  <p className="text-xs font-bold text-[#1C252C] dark:text-white">
-                    دعوة لعب بكود عبر واتساب
-                  </p>
-                  <p className="text-[11px] text-[#5C6B73] dark:text-[#8E9BB5]">
-                    أنشئ كود غرفة وأرسله لشريكك أو أدخل الكود الذي وصلك
-                  </p>
-                </div>
-              </div>
+          <div className="rounded-[22px] p-3.5 bg-white dark:bg-[#181F33] border border-[#ECEFF4] dark:border-[#232D47] shadow-[0_6px_24px_rgba(15,23,42,0.05)] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-[#2DAAE1]/12 text-[#2DAAE1] flex items-center justify-center shrink-0">
+                <KeyRound className="w-4 h-4" />
+              </span>
+              <p className="text-xs font-bold text-[#1C252C] dark:text-white leading-snug">
+                لديك كود غرفة من شريكك؟
+              </p>
             </div>
-
-            {/* Create Room & Share via WhatsApp */}
-            {createdRoomCode ? (
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between gap-2 bg-[#FAF7F9] dark:bg-[#0F1423] border border-dashed border-[#A2185B] rounded-xl px-4 py-2.5">
-                  <div>
-                    <p className="text-[10px] text-[#5C6B73] dark:text-[#8E9BB5]">كود الغرفة</p>
-                    <span className="text-xl font-bold tracking-[0.22em] text-[#A2185B] dark:text-[#F279B2] select-all">
-                      {createdRoomCode}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyRoomCode(createdRoomCode)}
-                      className="min-w-[40px] min-h-[40px] rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[#1C252C] dark:text-white flex items-center justify-center"
-                      aria-label="نسخ كود الغرفة"
-                      title="نسخ الكود"
-                    >
-                      {codeCopied ? (
-                        <Check className="w-4 h-4 text-[#34C759]" />
-                      ) : (
-                        <Copy className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleShareWhatsApp(createdRoomCode)}
-                      className="min-h-[40px] px-3 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span>واتساب</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic(16);
-                      setScreen('playing');
-                    }}
-                    className="min-h-[44px] rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>دخول الغرفة الآن</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={roomBusy}
-                    onClick={() => void handleCreateRoomInvite()}
-                    className="min-h-[44px] rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#232D47] text-xs font-bold text-[#5C6B73] dark:text-[#96A2BC] transition"
-                  >
-                    كود جديد
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={roomBusy}
-                onClick={() => void handleCreateRoomInvite()}
-                className="w-full min-h-[46px] rounded-xl bg-[#25D366] hover:bg-[#1FB858] disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition"
-              >
-                <Share2 className="w-4 h-4" />
-                <span>{roomBusy ? 'جاري إنشاء الغرفة...' : 'إنشاء كود دعوة وإرساله عبر واتساب'}</span>
-              </button>
-            )}
-
-            {/* Divider */}
-            <div className="flex items-center gap-2 py-0.5">
-              <span className="h-px flex-1 bg-[#E8DCE3] dark:bg-[#232D47]" />
-              <span className="text-[10px] font-bold text-[#8E9BB5]">أو</span>
-              <span className="h-px flex-1 bg-[#E8DCE3] dark:bg-[#232D47]" />
-            </div>
-
-            {/* Join by Partner's Code */}
-            <form onSubmit={(e) => void handleJoinByRoomCode(e)} className="space-y-2">
-              <label className="text-[11px] font-bold text-[#5C6B73] dark:text-[#96A2BC] flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-[#2DAAE1]" />
-                <span>لديك كود دعوة من شريكك؟</span>
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  maxLength={8}
-                  value={joinCodeInput}
-                  onChange={(e) => {
-                    setJoinCodeInput(e.target.value.toUpperCase());
-                    if (joinCodeError) setJoinCodeError(null);
-                  }}
-                  placeholder="أدخل الكود (مثال: K7M4P9)"
-                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#FAF7F9] dark:bg-[#0F1423] border border-[#E8DCE3] dark:border-[#2C3757] text-center text-sm font-bold tracking-[0.18em] uppercase focus:outline-none focus:border-[#2DAAE1]"
-                />
-                <button
-                  type="submit"
-                  disabled={roomBusy || joinCodeInput.trim().length < 4}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#2DAAE1] hover:bg-[#2292C4] disabled:opacity-50 text-white text-xs font-bold shrink-0 transition"
-                >
-                  انضمام
-                </button>
-              </div>
-              {joinCodeError && (
-                <p className="text-[11px] text-[#B55447] dark:text-[#F09A8E] bg-[#B55447]/10 px-3 py-2 rounded-xl">
-                  {joinCodeError}
-                </p>
-              )}
-            </form>
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(12);
+                setJoinCodeError(null);
+                setJoinModalOpen(true);
+              }}
+              className="min-h-[42px] px-5 rounded-xl bg-[#2DAAE1] hover:bg-[#2292C4] text-white text-xs font-bold shrink-0 shadow-sm shadow-[#2DAAE1]/25 active:scale-95 transition"
+            >
+              انضمام
+            </button>
           </div>
         )}
 
-        {/* Start Match CTA */}
-        <button
-          type="button"
-          onClick={() => {
-            triggerHaptic(18);
-            enterOrStartMatch(selectedMode, selectedVariant, false);
-          }}
-          className="w-full min-h-[54px] rounded-2xl bg-gradient-to-l from-[#A2185B] to-[#87134B] hover:opacity-95 text-white text-base font-bold shadow-lg shadow-[#A2185B]/25 flex items-center justify-center gap-2 active:scale-[0.99] transition"
-        >
-          <Play className="w-5 h-5 fill-current" />
-          <span>{selectedMode === 'online' ? 'دخول مباشر للمباراة' : 'ابدأ المباراة الآن'}</span>
-        </button>
+        {/* Centered Join-by-Code Popup Modal */}
+        {joinModalOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-[#0F1423]/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setJoinModalOpen(false)}
+          >
+            <form
+              onSubmit={(e) => void handleJoinByRoomCode(e)}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs bg-white dark:bg-[#171E2E] rounded-[26px] p-5 shadow-2xl border border-[#ECEFF4] dark:border-[#232D47] space-y-4 animate-winner-pop"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-9 h-9 rounded-xl bg-[#2DAAE1]/12 text-[#2DAAE1] flex items-center justify-center">
+                    <KeyRound className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-sm font-bold text-[#1C252C] dark:text-white">
+                    انضمام بكود الغرفة
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setJoinModalOpen(false)}
+                  className="w-8 h-8 rounded-xl bg-[#F4F6FA] dark:bg-[#101624] flex items-center justify-center text-[#64748B]"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <input
+                type="text"
+                autoFocus
+                maxLength={8}
+                value={joinCodeInput}
+                onChange={(e) => {
+                  setJoinCodeInput(e.target.value.toUpperCase());
+                  if (joinCodeError) setJoinCodeError(null);
+                }}
+                placeholder="أدخل الكود (مثال: K7M4P9)"
+                className="w-full min-h-[50px] px-4 rounded-2xl bg-[#F4F6FA] dark:bg-[#101624] border-2 border-[#E2E8F0] dark:border-[#2A3550] text-center text-lg font-bold tracking-[0.22em] uppercase focus:outline-none focus:border-[#2DAAE1]"
+              />
+
+              {joinCodeError && (
+                <p className="text-[11px] text-[#B55447] dark:text-[#F09A8E] bg-[#B55447]/10 px-3 py-2 rounded-xl text-center">
+                  {joinCodeError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={roomBusy || joinCodeInput.trim().length < 4}
+                className="w-full min-h-[48px] rounded-2xl bg-[#2DAAE1] hover:bg-[#2292C4] disabled:opacity-50 text-white text-sm font-bold transition"
+              >
+                {roomBusy ? 'جاري التحقق...' : 'دخول الغرفة الآن'}
+              </button>
+            </form>
+          </div>
+        )}
 
         <SixGameSettingsModal
           open={settingsOpen}
@@ -1449,9 +1456,12 @@ export function GamesView() {
           <div className="flex items-center gap-1.5 min-w-0">
             <button
               type="button"
-              onClick={() => setScreen('lobby')}
+              onClick={() => {
+                triggerHaptic(10);
+                setExitConfirmOpen(true);
+              }}
               className="w-8 h-8 rounded-xl bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] flex items-center justify-center shrink-0"
-              aria-label="العودة لإعداد المباراة"
+              aria-label="الخروج من المباراة"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1532,40 +1542,7 @@ export function GamesView() {
           </div>
         )}
 
-        {/* Compact Waiting-Room Invite Pill (auto-hides once partner joins!) */}
-        {game.mode === 'online' && !partnerOnline && game.roomCode && (
-          <div className="shrink-0 rounded-xl px-3 py-1.5 bg-[#25D366]/12 border border-[#25D366]/35 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[10px] font-semibold text-[#5C6B73] dark:text-[#96A2BC] shrink-0">
-                كود الغرفة:
-              </span>
-              <span className="text-xs font-bold tracking-[0.18em] text-[#1C252C] dark:text-white select-all">
-                {game.roomCode}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleCopyRoomCode(game.roomCode!)}
-                className="h-7 px-2 rounded-lg bg-white dark:bg-[#181F33] border border-[#E8DCE3] dark:border-[#232D47] text-[10px] font-bold inline-flex items-center gap-1"
-                aria-label="نسخ كود الغرفة"
-              >
-                {codeCopied ? <Check className="w-3 h-3 text-[#34C759]" /> : <Copy className="w-3 h-3" />}
-                <span>{codeCopied ? 'تم' : 'نسخ'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleShareWhatsApp(game.roomCode!)}
-                className="h-7 px-2.5 rounded-lg bg-[#25D366] text-white text-[10px] font-bold inline-flex items-center gap-1"
-              >
-                <Share2 className="w-3 h-3" />
-                <span>واتساب</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 2. TOP PLAYER HUD (OPPONENT — Compact Avatar + Voice Status) */}
+        {/* 2. TOP PLAYER HUD (OPPONENT — Compact Avatar or "+ Invite" Slot + Voice Status) */}
         <div
           className={`shrink-0 rounded-2xl px-3 py-1.5 border-2 flex items-center justify-between gap-2 transition ${
             game.currentTurn === topSeat && game.winner === null
@@ -1576,12 +1553,27 @@ export function GamesView() {
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <PlayerAvatar
-              config={seatAvatars[topSeat]}
-              size="sm"
-              activeTurn={game.currentTurn === topSeat && game.winner === null}
-              speaking={remoteSpeaking}
-            />
+            {game.mode === 'online' && !partnerOnline ? (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(12);
+                  setTableCodeModalOpen(true);
+                }}
+                className="w-9 h-9 rounded-full border-2 border-dashed border-[#2DAAE1] bg-[#2DAAE1]/10 text-[#2DAAE1] flex items-center justify-center shrink-0 active:scale-95 transition"
+                title="دعوة الشريك بكود الغرفة"
+                aria-label="دعوة الشريك"
+              >
+                <Plus className="w-4 h-4 stroke-[2.6]" />
+              </button>
+            ) : (
+              <PlayerAvatar
+                config={seatAvatars[topSeat]}
+                size="sm"
+                activeTurn={game.currentTurn === topSeat && game.winner === null}
+                speaking={remoteSpeaking}
+              />
+            )}
 
             {game.mode === 'online' && (
               <button
@@ -1724,8 +1716,10 @@ export function GamesView() {
                           type="button"
                           disabled={!isMovable}
                           onClick={() => handleMoveToken(token.id)}
-                          className={`relative z-10 w-[82%] h-[82%] rounded-full border-2 border-white shadow-md flex items-center justify-center text-[8px] font-bold text-white transition-transform ${offsetClass} ${
-                            token.player === 0 ? 'bg-[#A2185B]' : 'bg-[#2DAAE1]'
+                          className={`relative z-10 w-[86%] h-[86%] rounded-full p-[2px] shadow-[0_2px_5px_rgba(0,0,0,0.35)] flex items-center justify-center transition-transform ${offsetClass} ${
+                            token.player === 0
+                              ? 'bg-gradient-to-b from-[#F9D77E] via-[#D49B35] to-[#8C5B10]'
+                              : 'bg-gradient-to-b from-[#E0F2FE] via-[#7DD3FC] to-[#0284C7]'
                           } ${
                             isLockedThisRoll
                               ? 'opacity-65 ring-2 ring-amber-400 cursor-not-allowed'
@@ -1736,7 +1730,15 @@ export function GamesView() {
                           aria-label={`قطعة ${token.id + 1}`}
                           title={isLockedThisRoll ? 'مقفلة لبقية هذه الرمية بعد القتل' : undefined}
                         >
-                          {isLockedThisRoll ? <Lock className="w-2.5 h-2.5" /> : token.id + 1}
+                          <span
+                            className={`w-full h-full rounded-full border border-white/85 flex items-center justify-center text-[8px] font-bold text-white shadow-inner ${
+                              token.player === 0
+                                ? 'bg-gradient-to-b from-[#C42573] to-[#7D0E45]'
+                                : 'bg-gradient-to-b from-[#38BDF8] to-[#0369A1]'
+                            }`}
+                          >
+                            {isLockedThisRoll ? <Lock className="w-2.5 h-2.5" /> : token.id + 1}
+                          </span>
                         </button>
                       );
                     })}
@@ -1755,6 +1757,130 @@ export function GamesView() {
                 <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-l from-[#A2185B] to-[#2DAAE1] text-white text-xs font-bold shadow-lg whitespace-nowrap">
                   {fxBanner.text}
                 </span>
+              </div>
+            )}
+
+            {/* Centered TABLE CODE Floating Overlay over the Board (Image 1 UX in Rafeek style) */}
+            {tableCodeModalOpen && game.mode === 'online' && game.winner === null && (
+              <div
+                dir="rtl"
+                className="absolute inset-0 bg-[#0F1423]/72 backdrop-blur-xs rounded-2xl flex items-center justify-center p-4 z-30"
+              >
+                <div className="w-full max-w-[270px] bg-white dark:bg-[#171E2E] rounded-[24px] p-5 shadow-2xl border-2 border-[#A2185B]/35 text-center space-y-3.5 animate-winner-pop">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">
+                      كود الغرفة الخاصة
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTableCodeModalOpen(false)}
+                      className="w-7 h-7 rounded-lg bg-[#F4F6FA] dark:bg-[#101624] text-[#64748B] flex items-center justify-center"
+                      aria-label="إغلاق"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Big Bold Code + Copy Icon */}
+                  <div className="flex items-center justify-center gap-2.5 bg-[#F4F6FA] dark:bg-[#101624] rounded-2xl py-3 px-4 border border-dashed border-[#A2185B]/45">
+                    <span className="text-2xl font-extrabold tracking-[0.22em] text-[#A2185B] dark:text-[#F279B2] select-all">
+                      {game.roomCode ?? createdRoomCode ?? '------'}
+                    </span>
+                    {(game.roomCode ?? createdRoomCode) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyRoomCode((game.roomCode ?? createdRoomCode)!)}
+                        className="w-9 h-9 rounded-xl bg-white dark:bg-[#171E2E] border border-[#E2E8F0] dark:border-[#232D47] flex items-center justify-center text-[#1C252C] dark:text-white active:scale-95 transition"
+                        aria-label="نسخ كود الغرفة"
+                      >
+                        {codeCopied ? (
+                          <Check className="w-4 h-4 text-[#16A34A]" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Live Partner Presence Status */}
+                  <p className="text-[11px] font-semibold text-[#5C6B73] dark:text-[#96A2BC]">
+                    {partnerOnline
+                      ? `✅ انضم ${partner?.fullName ?? 'شريكك'} للغرفة — يمكنكما البدء الآن!`
+                      : 'بانتظار انضمام شريكك عبر الكود...'}
+                  </p>
+
+                  {/* Green WhatsApp Share Button */}
+                  {(game.roomCode ?? createdRoomCode) && (
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp((game.roomCode ?? createdRoomCode)!)}
+                      className="w-full min-h-[44px] rounded-2xl bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-[#25D366]/25 active:scale-[0.98] transition"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      <span>مشاركة الكود عبر واتساب</span>
+                    </button>
+                  )}
+
+                  {/* Start / Enter Board Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(14);
+                      setTableCodeModalOpen(false);
+                    }}
+                    className={`w-full min-h-[44px] rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                      partnerOnline
+                        ? 'bg-gradient-to-l from-[#A2185B] to-[#C42573] text-white shadow-md shadow-[#A2185B]/30'
+                        : 'bg-[#F1F5F9] dark:bg-[#1E293B] text-[#334155] dark:text-[#E2E8F0]'
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>{partnerOnline ? 'ابدأ اللعب الآن' : 'الانتظار على الرقعة'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Centered EXIT? Confirmation Popup over the Board (Image 2 UX in Rafeek style) */}
+            {exitConfirmOpen && (
+              <div
+                dir="rtl"
+                className="absolute inset-0 bg-[#0F1423]/76 backdrop-blur-xs rounded-2xl flex items-center justify-center p-4 z-40"
+              >
+                <div className="w-full max-w-[270px] bg-white dark:bg-[#171E2E] rounded-[24px] p-5 shadow-2xl border border-[#ECEFF4] dark:border-[#232D47] text-center space-y-4 animate-winner-pop">
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-[#1C252C] dark:text-white">
+                      الخروج من المباراة؟
+                    </h3>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                      هل أنت متأكد من رغبتك في مغادرة الجولة الحالية؟
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(14);
+                        setExitConfirmOpen(false);
+                        setTableCodeModalOpen(false);
+                        setScreen('lobby');
+                      }}
+                      className="min-h-[44px] rounded-2xl bg-[#E11D48] hover:bg-[#BE123C] text-white text-xs font-bold shadow-sm transition"
+                    >
+                      نعم، خروج
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        setExitConfirmOpen(false);
+                      }}
+                      className="min-h-[44px] rounded-2xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs font-bold shadow-sm transition"
+                    >
+                      لا، متابعة
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1837,8 +1963,45 @@ export function GamesView() {
               onClick={() => setSettingsOpen(true)}
             />
 
-            {/* Live Mic Button RIGHT NEXT TO YOUR AVATAR */}
-            <div className="flex items-center gap-1 shrink-0">
+            {/* Quick Emoji & Mic Buttons RIGHT NEXT TO YOUR AVATAR (Image 1 UX) */}
+            <div className="flex items-center gap-1 shrink-0 relative">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(10);
+                  setEmojiTrayOpen((v) => !v);
+                }}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition ${
+                  emojiTrayOpen
+                    ? 'bg-[#2DAAE1] text-white'
+                    : 'bg-[#F4F6FA] dark:bg-[#0F1423] text-[#5C6B73] dark:text-[#96A2BC]'
+                }`}
+                title="إرسال إيموجي سريع"
+                aria-label="إيموجي سريع"
+              >
+                <Smile className="w-3.5 h-3.5" />
+              </button>
+
+              {emojiTrayOpen && (
+                <div className="absolute bottom-10 right-0 z-50 bg-white dark:bg-[#171E2E] rounded-2xl p-1.5 shadow-xl border border-[#ECEFF4] dark:border-[#232D47] flex items-center gap-1">
+                  {QUICK_EMOJIS.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(10);
+                        setEmojiTrayOpen(false);
+                        triggerFxBanner(`${em}`);
+                        void sendCheer(`🎲 ${em}`);
+                      }}
+                      className="w-8 h-8 rounded-xl hover:bg-[#F4F6FA] dark:hover:bg-[#101624] text-base flex items-center justify-center active:scale-90 transition"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {!voiceActive ? (
                 <button
                   type="button"
@@ -2011,7 +2174,10 @@ export function GamesView() {
         onChangeAvatar={handleChangeMyAvatar}
         inMatch
         onRestartMatch={() => enterOrStartMatch(game.mode, game.variant, true)}
-        onLeaveToLobby={() => setScreen('lobby')}
+        onLeaveToLobby={() => {
+          setSettingsOpen(false);
+          setExitConfirmOpen(true);
+        }}
       />
     </div>
   );
