@@ -323,9 +323,12 @@ export function GamesView() {
 
   // Integrated Voice Chat (WebRTC Mic right beside Avatar!)
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
+  const [voiceDetail, setVoiceDetail] = useState<string>('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [speakerMuted, setSpeakerMuted] = useState(false);
+  const speakerMutedRef = useRef(false);
+  speakerMutedRef.current = speakerMuted;
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [localSpeaking, setLocalSpeaking] = useState(false);
   const [remoteSpeaking, setRemoteSpeaking] = useState(false);
@@ -395,12 +398,15 @@ export function GamesView() {
           setVoiceStatus(nextStatus);
           if (err !== undefined) setVoiceError(err);
         },
+        onDetailChange: (detail) => {
+          setVoiceDetail(detail);
+        },
         onRemoteStream: (stream) => {
           const audioEl = remoteAudioRef.current;
           if (!audioEl) return;
           audioEl.srcObject = stream;
           if (stream) {
-            audioEl.muted = speakerMuted;
+            audioEl.muted = speakerMutedRef.current;
             audioEl.volume = 1;
             void audioEl
               .play()
@@ -1447,8 +1453,13 @@ export function GamesView() {
 
   return (
     <div className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#FAF7F9] dark:bg-[#0F1423]">
-      {/* Audio element for partner's WebRTC voice (sr-only avoids display:none suppression on mobile Safari) */}
-      <audio ref={remoteAudioRef} autoPlay playsInline className="sr-only" />
+      {/* Visible 1x1 audio element (opacity 0.01 avoids mobile browser suppression of hidden/clipped audio) */}
+      <audio
+        ref={remoteAudioRef}
+        autoPlay
+        playsInline
+        style={{ position: 'fixed', width: 1, height: 1, opacity: 0.01, pointerEvents: 'none' }}
+      />
 
       <div className="h-full max-w-lg mx-auto flex flex-col justify-between px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] gap-1.5">
         {/* 1. Ultra-Slim Top Arena Bar */}
@@ -2058,11 +2069,13 @@ export function GamesView() {
                   : voiceActive
                     ? isMuted
                       ? ' • مكتوم'
-                      : voiceStatus === 'connected'
-                        ? ' • متصل صوتياً 🟢'
-                        : voiceStatus === 'local_preview'
-                          ? ' • معاينة محلية'
-                          : ' • بانتظار صوت الشريك...'
+                      : voiceDetail
+                        ? ` • ${voiceDetail}`
+                        : voiceStatus === 'connected'
+                          ? ' • متصل صوتياً 🟢'
+                          : voiceStatus === 'local_preview'
+                            ? ' • معاينة محلية'
+                            : ' • بانتظار صوت الشريك...'
                     : ''}
               </p>
               {audioBlocked && voiceActive && (

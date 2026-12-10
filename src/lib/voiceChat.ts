@@ -5,6 +5,7 @@ export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'local_preview' 
 
 export interface VoiceCallbacks {
   onStatusChange: (status: VoiceStatus, error?: string | null) => void;
+  onDetailChange?: (detail: string) => void;
   onRemoteStream: (stream: MediaStream | null) => void;
   onLocalSpeaking: (speaking: boolean) => void;
   onRemoteSpeaking: (speaking: boolean) => void;
@@ -13,9 +14,11 @@ export interface VoiceCallbacks {
 
 interface SignalPayload {
   senderId: string;
-  kind: 'join' | 'offer' | 'answer' | 'ice' | 'leave' | 'mute';
+  offerId?: string;
+  kind: 'join' | 'offer' | 'answer' | 'ice' | 'ice_batch' | 'leave' | 'mute';
   sdp?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;
+  candidates?: RTCIceCandidateInit[];
   muted?: boolean;
 }
 
@@ -23,6 +26,7 @@ function buildIceServers(): RTCIceServer[] {
   const servers: RTCIceServer[] = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
   ];
 
@@ -38,7 +42,7 @@ function buildIceServers(): RTCIceServer[] {
       ...(customTurnPass ? { credential: customTurnPass } : {}),
     });
   } else {
-    // Public OpenRelay TURN fallback for 4G/5G cellular & strict NAT traversal
+    // Public OpenRelay TURN fallback (UDP + TCP + TLS) for 4G/5G cellular & strict NAT
     servers.push(
       {
         urls: 'turn:openrelay.metered.ca:80',
@@ -54,6 +58,11 @@ function buildIceServers(): RTCIceServer[] {
         urls: 'turn:openrelay.metered.ca:443?transport=tcp',
         username: 'openrelayproject',
         credential: 'openrelayproject',
+      },
+      {
+        urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
       }
     );
   }
@@ -65,7 +74,9 @@ const ICE_SERVERS = buildIceServers();
 
 /**
  * Peer-to-Peer WebRTC Voice Session over Supabase Realtime (Broadcast + Presence).
- * Audio is encrypted end-to-end (DTLS-SRTP) and isolated to the couple's private channel.
+ * - Deterministic initiator election from live Presence (eliminates double-offer collisions)
+ * - Batched ICE candidate signaling (prevents Supabase Realtime rate-limiting of TURN relay candidates)
+ * - Safe remote volume detection via RTCPeerConnection.getStats() (never breaks iOS/Android <audio> playback)
  */
 export class CoupleVoiceSession {
   private coupleId: string;
@@ -79,11 +90,17 @@ export class CoupleVoiceSession {
   private isMuted = false;
   private stopped = false;
 
-  private pendingIceCandidates: RTCIceCandidateInit[] = [];
+  private activeOfferId: string | null = null;
+  private pendingRemoteIce: { offerId?: string; candidate: RTCIceCandidateInit }[] = [];
+  private outgoingIceQueue: RTCIceCandidateInit[] = [];
+  private outgoingIceTimer: number | null = null;
+
   private makingOffer = false;
+  private lastOfferAt = 0;
   private partnerPresent = false;
   private currentStatus: VoiceStatus = 'idle';
   private retryTimer: number | null = null;
+  private remoteStatsTimer: number | null = null;
 
   private audioCtx: AudioContext | null = null;
   private meterIntervals: number[] = [];
@@ -100,9 +117,12 @@ export class CoupleVoiceSession {
     this.callbacks = params.callbacks;
   }
 
-  private setStatus(status: VoiceStatus, error?: string | null): void {
+  private setStatus(status: VoiceStatus, error?: string | null, detail?: string): void {
     this.currentStatus = status;
     this.callbacks.onStatusChange(status, error);
+    if (detail !== undefined) {
+      this.callbacks.onDetailChange?.(detail);
+    }
   }
 
   async start(cloudEnabled: boolean): Promise<void> {
@@ -115,7 +135,7 @@ export class CoupleVoiceSession {
     }
 
     this.stopped = false;
-    this.setStatus('connecting', null);
+    this.setStatus('connecting', null, 'جاري فتح المايك...');
 
     try {
       this.localStream = await navigator.mediaDevices.getUserMedia({
@@ -139,20 +159,27 @@ export class CoupleVoiceSession {
       return;
     }
 
-    this.startVolumeMeter(this.localStream, (speaking) => {
+    this.startLocalVolumeMeter(this.localStream, (speaking) => {
       this.callbacks.onLocalSpeaking(!this.isMuted && speaking);
     });
 
-    // If running in Local Demo Mode without Supabase keys, provide live local mic preview
     if (!cloudEnabled || !supabase) {
-      this.setStatus('local_preview', null);
+      this.setStatus('local_preview', null, 'معاينة محلية');
       return;
     }
 
+    this.setStatus('connecting', null, 'بانتظار فتح الشريك للمايك...');
     this.setupSignalingChannel();
   }
 
-  private setupPeerConnection(): RTCPeerConnection {
+  private setupPeerConnection(offerId: string): RTCPeerConnection {
+    this.clearOutgoingIceTimer();
+    this.outgoingIceQueue = [];
+    if (this.remoteStatsTimer !== null) {
+      window.clearInterval(this.remoteStatsTimer);
+      this.remoteStatsTimer = null;
+    }
+
     if (this.pc) {
       this.pc.onicecandidate = null;
       this.pc.ontrack = null;
@@ -161,11 +188,12 @@ export class CoupleVoiceSession {
       this.pc.close();
       this.pc = null;
     }
-    this.pendingIceCandidates = [];
+
+    this.activeOfferId = offerId;
 
     const pc = new RTCPeerConnection({
       iceServers: ICE_SERVERS,
-      iceCandidatePoolSize: 4,
+      iceCandidatePoolSize: 2,
     });
     this.pc = pc;
 
@@ -177,22 +205,17 @@ export class CoupleVoiceSession {
     }
 
     pc.onicecandidate = (event) => {
-      if (event.candidate && !this.stopped) {
-        this.sendSignal({
-          senderId: this.userId,
-          kind: 'ice',
-          candidate: event.candidate.toJSON(),
-        });
+      if (event.candidate && !this.stopped && this.pc === pc) {
+        this.queueOutgoingIce(event.candidate.toJSON(), offerId);
       }
     };
 
     pc.ontrack = (event) => {
-      if (this.stopped) return;
+      if (this.stopped || this.pc !== pc) return;
       const remoteStream = event.streams[0] ?? new MediaStream([event.track]);
+      event.track.enabled = true;
       this.callbacks.onRemoteStream(remoteStream);
-      this.startVolumeMeter(remoteStream, (speaking) => {
-        this.callbacks.onRemoteSpeaking(speaking);
-      });
+      this.startRemoteStatsMeter(pc);
     };
 
     const handleStateSync = () => {
@@ -202,19 +225,19 @@ export class CoupleVoiceSession {
 
       if (connState === 'connected' || iceState === 'connected' || iceState === 'completed') {
         this.clearRetryTimer();
-        this.setStatus('connected', null);
+        this.setStatus('connected', null, 'متصل صوتياً 🟢');
       } else if (connState === 'failed' || iceState === 'failed') {
         if (this.isInitiator && this.partnerPresent) {
-          this.setStatus('connecting', null);
-          this.scheduleNegotiationRetry(1200);
+          this.setStatus('connecting', null, 'إعادة محاولة الربط الصوتي...');
+          this.scheduleNegotiationRetry(1500);
         } else {
-          this.setStatus('error', 'تعذر الاتصال الصوتي — حاول إعادة فتح المايك.');
+          this.setStatus('connecting', null, 'إعادة الاتصال بالشريك...');
         }
       } else if (connState === 'disconnected' || iceState === 'disconnected') {
         if (this.currentStatus === 'connected') {
-          this.setStatus('connecting', null);
+          this.setStatus('connecting', null, 'انقطع الاتصال — جاري الإعادة...');
           if (this.isInitiator && this.partnerPresent) {
-            this.scheduleNegotiationRetry(3000);
+            this.scheduleNegotiationRetry(3500);
           }
         }
       }
@@ -226,15 +249,42 @@ export class CoupleVoiceSession {
     return pc;
   }
 
-  private async flushPendingIceCandidates(): Promise<void> {
+  /** Batch outgoing ICE candidates every 180ms so Supabase Realtime never rate-limits TURN relay candidates */
+  private queueOutgoingIce(candidate: RTCIceCandidateInit, offerId: string): void {
+    this.outgoingIceQueue.push(candidate);
+    if (this.outgoingIceTimer !== null) return;
+    this.outgoingIceTimer = window.setTimeout(() => {
+      this.outgoingIceTimer = null;
+      if (this.stopped || this.outgoingIceQueue.length === 0) return;
+      const batch = this.outgoingIceQueue;
+      this.outgoingIceQueue = [];
+      this.sendSignal({
+        senderId: this.userId,
+        offerId,
+        kind: 'ice_batch',
+        candidates: batch,
+      });
+    }, 180);
+  }
+
+  private clearOutgoingIceTimer(): void {
+    if (this.outgoingIceTimer !== null) {
+      window.clearTimeout(this.outgoingIceTimer);
+      this.outgoingIceTimer = null;
+    }
+  }
+
+  private async flushPendingRemoteIce(offerId: string): Promise<void> {
     if (!this.pc || !this.pc.remoteDescription) return;
-    const queued = this.pendingIceCandidates;
-    this.pendingIceCandidates = [];
-    for (const candidate of queued) {
+    const matching = this.pendingRemoteIce.filter(
+      (item) => !item.offerId || item.offerId === offerId
+    );
+    this.pendingRemoteIce = [];
+    for (const item of matching) {
       try {
-        await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+        await this.pc.addIceCandidate(new RTCIceCandidate(item.candidate));
       } catch {
-        // Ignore stale ICE candidates
+        // Ignore stale candidates
       }
     }
   }
@@ -252,28 +302,36 @@ export class CoupleVoiceSession {
       this.retryTimer = null;
       if (this.stopped || !this.partnerPresent || this.currentStatus === 'connected') return;
       if (this.isInitiator) {
-        void this.initiateFreshOffer();
+        void this.initiateFreshOffer(true);
       } else {
         this.sendSignal({ senderId: this.userId, kind: 'join' });
       }
     }, delayMs);
   }
 
-  private async initiateFreshOffer(): Promise<void> {
+  private async initiateFreshOffer(force = false): Promise<void> {
     if (this.stopped || this.makingOffer) return;
+    // Prevent double-offer race when presence sync and join broadcast arrive milliseconds apart
+    if (!force && Date.now() - this.lastOfferAt < 4000) return;
+
     this.makingOffer = true;
+    this.lastOfferAt = Date.now();
+    this.setStatus('connecting', null, 'جاري ربط الصوت مع الشريك...');
+
     try {
-      const pc = this.setupPeerConnection();
+      const offerId = `${this.userId.slice(0, 6)}-${Date.now()}`;
+      const pc = this.setupPeerConnection(offerId);
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
       if (this.stopped || this.pc !== pc) return;
       await pc.setLocalDescription(offer);
       this.sendSignal({
         senderId: this.userId,
+        offerId,
         kind: 'offer',
         sdp: pc.localDescription?.toJSON() ?? offer,
       });
-      // Safety net: if not connected within 8s while partner is present, retry once
-      this.scheduleNegotiationRetry(8000);
+      // Safety net: if still not connected after 10s while partner is present, retry once
+      this.scheduleNegotiationRetry(10000);
     } catch {
       // Ignore transient signaling errors
     } finally {
@@ -298,26 +356,29 @@ export class CoupleVoiceSession {
       .on('presence', { event: 'sync' }, () => {
         if (this.stopped) return;
         const state = channel.presenceState();
-        const partnerNowPresent = Object.keys(state).some((id) => id !== this.userId);
+        const presentIds = Object.keys(state).sort();
+        const partnerNowPresent = presentIds.some((id) => id !== this.userId);
         const wasPresent = this.partnerPresent;
         this.partnerPresent = partnerNowPresent;
 
+        // Deterministic initiator election from live Presence so BOTH sides always agree!
+        if (presentIds.length >= 2) {
+          this.isInitiator = presentIds[0] === this.userId;
+        }
+
         if (partnerNowPresent && !wasPresent) {
-          // Partner just entered the voice room!
-          if (this.isInitiator) {
-            if (this.currentStatus !== 'connected') {
-              void this.initiateFreshOffer();
-            }
-          } else {
-            this.sendSignal({ senderId: this.userId, kind: 'join' });
-            this.scheduleNegotiationRetry(6000);
+          this.setStatus('connecting', null, 'تم إيجاد الشريك — جاري الربط...');
+          if (this.isInitiator && this.currentStatus !== 'connected') {
+            void this.initiateFreshOffer(false);
+          } else if (!this.isInitiator && this.currentStatus !== 'connected') {
+            this.scheduleNegotiationRetry(6500);
           }
         } else if (!partnerNowPresent && wasPresent) {
           this.clearRetryTimer();
           this.callbacks.onRemoteStream(null);
           this.callbacks.onRemoteSpeaking(false);
           this.callbacks.onPartnerMuted(false);
-          this.setStatus('connecting', null);
+          this.setStatus('connecting', null, 'بانتظار فتح الشريك للمايك...');
         }
       })
       .on('broadcast', { event: 'webrtc' }, async ({ payload }) => {
@@ -328,47 +389,59 @@ export class CoupleVoiceSession {
         try {
           if (msg.kind === 'join') {
             this.partnerPresent = true;
-            if (this.isInitiator) {
-              // Partner joined or requested renegotiation: create a brand-new PC & fresh offer
-              // so ICE candidates are freshly gathered and delivered!
-              if (this.currentStatus !== 'connected') {
-                await this.initiateFreshOffer();
-              }
-            } else if (this.currentStatus !== 'connected') {
-              // Echo join so initiator knows we are listening
-              this.sendSignal({ senderId: this.userId, kind: 'join' });
+            if (this.isInitiator && this.currentStatus !== 'connected') {
+              await this.initiateFreshOffer(false);
             }
           } else if (msg.kind === 'offer' && msg.sdp) {
             this.partnerPresent = true;
-            // Responder always accepts a fresh offer on a clean PC so ICE restarts cleanly
-            const pc = this.setupPeerConnection();
+            this.setStatus('connecting', null, 'جاري ربط الصوت مع الشريك...');
+            const offerId = msg.offerId ?? `offer-${Date.now()}`;
+            const pc = this.setupPeerConnection(offerId);
             await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-            await this.flushPendingIceCandidates();
+            await this.flushPendingRemoteIce(offerId);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             this.sendSignal({
               senderId: this.userId,
+              offerId,
               kind: 'answer',
               sdp: pc.localDescription?.toJSON() ?? answer,
             });
-            // Sync our mute status to partner right away
             if (this.isMuted) {
               this.sendSignal({ senderId: this.userId, kind: 'mute', muted: true });
             }
           } else if (msg.kind === 'answer' && msg.sdp && this.pc) {
-            if (this.pc.signalingState === 'have-local-offer') {
+            if (
+              this.pc.signalingState === 'have-local-offer' &&
+              (!msg.offerId || msg.offerId === this.activeOfferId)
+            ) {
               await this.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-              await this.flushPendingIceCandidates();
+              await this.flushPendingRemoteIce(this.activeOfferId ?? '');
               if (this.isMuted) {
                 this.sendSignal({ senderId: this.userId, kind: 'mute', muted: true });
               }
             }
+          } else if (msg.kind === 'ice_batch' && Array.isArray(msg.candidates)) {
+            for (const cand of msg.candidates) {
+              if (
+                this.pc &&
+                this.pc.remoteDescription &&
+                (!msg.offerId || msg.offerId === this.activeOfferId)
+              ) {
+                await this.pc.addIceCandidate(new RTCIceCandidate(cand));
+              } else {
+                this.pendingRemoteIce.push({ offerId: msg.offerId, candidate: cand });
+              }
+            }
           } else if (msg.kind === 'ice' && msg.candidate) {
-            if (this.pc && this.pc.remoteDescription) {
+            if (
+              this.pc &&
+              this.pc.remoteDescription &&
+              (!msg.offerId || msg.offerId === this.activeOfferId)
+            ) {
               await this.pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
             } else {
-              // Buffer ICE candidates arriving before offer/answer completes!
-              this.pendingIceCandidates.push(msg.candidate);
+              this.pendingRemoteIce.push({ offerId: msg.offerId, candidate: msg.candidate });
             }
           } else if (msg.kind === 'mute') {
             this.callbacks.onPartnerMuted(Boolean(msg.muted));
@@ -378,7 +451,7 @@ export class CoupleVoiceSession {
             this.callbacks.onRemoteStream(null);
             this.callbacks.onRemoteSpeaking(false);
             this.callbacks.onPartnerMuted(false);
-            this.setStatus('connecting', null);
+            this.setStatus('connecting', null, 'بانتظار فتح الشريك للمايك...');
           }
         } catch {
           // Ignore stale/out-of-order WebRTC signals gracefully
@@ -420,7 +493,32 @@ export class CoupleVoiceSession {
     this.sendSignal({ senderId: this.userId, kind: 'mute', muted });
   }
 
-  private startVolumeMeter(stream: MediaStream, onSpeaking: (speaking: boolean) => void): void {
+  /** Safe remote speaking indicator using WebRTC getStats() — never touches <audio> output pipeline */
+  private startRemoteStatsMeter(pc: RTCPeerConnection): void {
+    if (this.remoteStatsTimer !== null) {
+      window.clearInterval(this.remoteStatsTimer);
+    }
+    this.remoteStatsTimer = window.setInterval(() => {
+      if (this.stopped || this.pc !== pc) return;
+      void pc
+        .getStats()
+        .then((stats) => {
+          let level = 0;
+          stats.forEach((report) => {
+            if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+              const r = report as unknown as { audioLevel?: number };
+              if (typeof r.audioLevel === 'number') {
+                level = Math.max(level, r.audioLevel);
+              }
+            }
+          });
+          this.callbacks.onRemoteSpeaking(level > 0.025);
+        })
+        .catch(() => {});
+    }, 250);
+  }
+
+  private startLocalVolumeMeter(stream: MediaStream, onSpeaking: (speaking: boolean) => void): void {
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -444,7 +542,7 @@ export class CoupleVoiceSession {
         for (let i = 0; i < data.length; i++) sum += data[i];
         const avg = sum / data.length;
         onSpeaking(avg > 14);
-      }, 150);
+      }, 160);
 
       this.meterIntervals.push(timer);
     } catch {
@@ -455,13 +553,21 @@ export class CoupleVoiceSession {
   stop(): void {
     this.stopped = true;
     this.clearRetryTimer();
+    this.clearOutgoingIceTimer();
     this.sendSignal({ senderId: this.userId, kind: 'leave' });
+
+    if (this.remoteStatsTimer !== null) {
+      window.clearInterval(this.remoteStatsTimer);
+      this.remoteStatsTimer = null;
+    }
 
     for (const id of this.meterIntervals) {
       window.clearInterval(id);
     }
     this.meterIntervals = [];
-    this.pendingIceCandidates = [];
+    this.pendingRemoteIce = [];
+    this.outgoingIceQueue = [];
+    this.activeOfferId = null;
     this.partnerPresent = false;
     this.makingOffer = false;
 
@@ -495,6 +601,6 @@ export class CoupleVoiceSession {
     this.callbacks.onRemoteSpeaking(false);
     this.callbacks.onPartnerMuted(false);
     this.callbacks.onRemoteStream(null);
-    this.setStatus('idle', null);
+    this.setStatus('idle', null, '');
   }
 }
