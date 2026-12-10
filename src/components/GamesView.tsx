@@ -29,6 +29,18 @@ import {
 } from 'lucide-react';
 import { triggerHaptic } from '../lib/hardware';
 import {
+  isGameSfxMuted,
+  playCaptureSound,
+  playCupShakeSound,
+  playDiceRollSound,
+  playHomeReachSound,
+  playTokenEnterSound,
+  playTokenMoveSound,
+  playWinFanfareSound,
+  setGameSfxMuted,
+  unlockGameAudio,
+} from '../lib/gameSounds';
+import {
   applyThreeDiceRoll,
   applyTokenMove,
   chooseBestAiMove,
@@ -75,6 +87,23 @@ const GAME_REACTIONS = [
   'يا سلام! 🎯',
   'انتظر دوري 😄',
   'بالتوفيق يا رفيقي 💛',
+];
+
+const CONFETTI_PIECES = [
+  { left: '8%', delay: '0s', color: '#A2185B', size: 'w-2.5 h-2.5' },
+  { left: '16%', delay: '0.35s', color: '#2DAAE1', size: 'w-2 h-3' },
+  { left: '25%', delay: '0.7s', color: '#F59E0B', size: 'w-2.5 h-2.5' },
+  { left: '34%', delay: '0.15s', color: '#34C759', size: 'w-2 h-3' },
+  { left: '44%', delay: '0.55s', color: '#F279B2', size: 'w-3 h-2' },
+  { left: '54%', delay: '0.25s', color: '#2DAAE1', size: 'w-2.5 h-2.5' },
+  { left: '63%', delay: '0.85s', color: '#F59E0B', size: 'w-2 h-3' },
+  { left: '72%', delay: '0.45s', color: '#34C759', size: 'w-2.5 h-2.5' },
+  { left: '82%', delay: '0.1s', color: '#A2185B', size: 'w-3 h-2' },
+  { left: '91%', delay: '0.6s', color: '#7AD2F6', size: 'w-2.5 h-2.5' },
+  { left: '20%', delay: '1.1s', color: '#F279B2', size: 'w-2 h-2' },
+  { left: '48%', delay: '1.25s', color: '#F59E0B', size: 'w-2.5 h-2.5' },
+  { left: '76%', delay: '1.0s', color: '#A2185B', size: 'w-2 h-3' },
+  { left: '88%', delay: '1.4s', color: '#34C759', size: 'w-2 h-2' },
 ];
 
 function DiceFace({
@@ -241,6 +270,30 @@ export function GamesView() {
   const [joinCodeError, setJoinCodeError] = useState<string | null>(null);
   const [roomBusy, setRoomBusy] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+
+  // Game SFX & visual action burst banner
+  const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isGameSfxMuted());
+  const [fxBanner, setFxBanner] = useState<{ id: number; text: string } | null>(null);
+  const fxTimerRef = useRef<number | null>(null);
+
+  const triggerFxBanner = useCallback((text: string) => {
+    const id = Date.now();
+    setFxBanner({ id, text });
+    if (fxTimerRef.current !== null) window.clearTimeout(fxTimerRef.current);
+    fxTimerRef.current = window.setTimeout(() => {
+      setFxBanner((curr) => (curr?.id === id ? null : curr));
+    }, 1500);
+  }, []);
+
+  const handleToggleSfx = () => {
+    const next = !sfxMuted;
+    setSfxMutedState(next);
+    setGameSfxMuted(next);
+    triggerHaptic(10);
+    if (!next) {
+      playTokenMoveSound();
+    }
+  };
 
   // Pick up pending WhatsApp deep-link join code (?joinGame=XXXXXX)
   useEffect(() => {
@@ -539,6 +592,7 @@ export function GamesView() {
           lastSyncVersionRef.current = incomingVersion;
         }
 
+        const prevGame = gameRef.current;
         const normalized = normalizeGameState(remoteState, 'online');
         // Never leave local cup stuck when partner's update arrives
         cupPhaseRef.current = 'idle';
@@ -547,9 +601,43 @@ export function GamesView() {
 
         if (updatedBy && updatedBy !== userId) {
           triggerHaptic(12);
-          if (normalized.winner !== null) {
+          if (normalized.winner !== null && prevGame.winner === null) {
+            triggerHaptic([40, 50, 40, 50, 80]);
+            playWinFanfareSound();
             recordWinRef.current(normalized.winner, `${normalized.winner}-${normalized.lastEvent}`);
             showToastRef.current(`🏆 فاز ${playerNamesRef.current[normalized.winner]} في لعبة Six (سيس)!`, 'warm');
+          } else {
+            // Detect what changed so the partner hears live dice/move/capture/home sounds!
+            let capturedAny = false;
+            let reachedHomeAny = false;
+            let enteredAny = false;
+            let movedAny = false;
+
+            for (const nextT of normalized.tokens) {
+              const prevT = prevGame.tokens.find(
+                (t) => t.player === nextT.player && t.id === nextT.id
+              );
+              if (!prevT || prevT.progress === nextT.progress) continue;
+              movedAny = true;
+              if (prevT.progress >= 0 && nextT.progress === -1) capturedAny = true;
+              else if (prevT.progress < 56 && nextT.progress === 56) reachedHomeAny = true;
+              else if (prevT.progress === -1 && nextT.progress === 0) enteredAny = true;
+            }
+
+            if (capturedAny) {
+              playCaptureSound();
+              triggerFxBanner('قتل قطعة! 💥');
+            } else if (reachedHomeAny) {
+              playHomeReachSound();
+              triggerFxBanner('وصلت للبيت! 🏠');
+            } else if (enteredAny) {
+              playTokenEnterSound();
+            } else if (movedAny) {
+              playTokenMoveSound();
+            } else if (normalized.hasRolled && !prevGame.hasRolled) {
+              playDiceRollSound(normalized.rollHadSix);
+              if (normalized.rollHadSix) triggerFxBanner('سيس! 6 ✨');
+            }
           }
         }
       },
@@ -643,6 +731,9 @@ export function GamesView() {
     window.setTimeout(() => {
       const latestGame = gameRef.current;
       const rolled = rollThreeDice();
+      const hasSix = rolled.includes(6);
+      playDiceRollSound(hasSix);
+      if (hasSix) triggerFxBanner('سيس! 6 ✨');
       const { nextState } = applyThreeDiceRoll(latestGame, rolled, playerNamesRef.current);
       cupPhaseRef.current = 'idle';
       setCupState('idle');
@@ -652,15 +743,18 @@ export function GamesView() {
   };
 
   const handleCupPointerDown = () => {
+    unlockGameAudio();
     const latest = gameRef.current;
     if (cupPhaseRef.current !== 'idle' || latest.hasRolled || !isMyTurn) return;
     holdStartRef.current = Date.now();
     cupPhaseRef.current = 'shaking';
     setCupState('shaking');
     triggerHaptic(15);
+    playCupShakeSound();
     stopShakeHaptics();
     shakeHapticRef.current = window.setInterval(() => {
       triggerHaptic(10);
+      playCupShakeSound();
     }, 150);
   };
 
@@ -691,11 +785,30 @@ export function GamesView() {
   };
 
   const handleMoveToken = (tokenId: number) => {
+    unlockGameAudio();
     if (!isMyTurn) return;
+    const prevToken = game.tokens.find(
+      (t) => t.player === game.currentTurn && t.id === tokenId
+    );
+    const wasInBase = prevToken?.progress === -1;
     const { nextState, captured, reachedHome } = applyTokenMove(game, tokenId, playerNames);
     if (nextState === game) return;
 
     triggerHaptic(captured ? [30, 40, 30] : reachedHome ? [20, 30, 20] : 15);
+    if (nextState.winner !== null) {
+      playWinFanfareSound();
+    } else if (captured) {
+      playCaptureSound();
+      triggerFxBanner('قتل قطعة! 💥');
+    } else if (reachedHome) {
+      playHomeReachSound();
+      triggerFxBanner('وصلت للبيت! 🏠');
+    } else if (wasInBase) {
+      playTokenEnterSound();
+    } else {
+      playTokenMoveSound();
+    }
+
     setGame(nextState);
     void pushOnlineState(nextState);
 
@@ -716,11 +829,13 @@ export function GamesView() {
       aiTimerRef.current = window.setTimeout(() => {
         cupPhaseRef.current = 'shaking';
         setCupState('shaking');
+        playCupShakeSound();
         window.setTimeout(() => {
           cupPhaseRef.current = 'tipping';
           setCupState('tipping');
           window.setTimeout(() => {
             const rolled = rollThreeDice();
+            playDiceRollSound(rolled.includes(6));
             cupPhaseRef.current = 'idle';
             setCupState('idle');
             setGame((curr) => {
@@ -735,10 +850,22 @@ export function GamesView() {
         setGame((curr) => {
           const aiMove = chooseBestAiMove(curr);
           if (aiMove === null) return curr;
+          const prevT = curr.tokens.find((t) => t.player === curr.currentTurn && t.id === aiMove);
           const res = applyTokenMove(curr, aiMove, playerNamesRef.current);
           if (res.nextState.winner !== null) {
+            playWinFanfareSound();
             recordWinRef.current(res.nextState.winner, `${res.nextState.winner}-${Date.now()}`);
             showToastRef.current(`🏆 فاز ${playerNamesRef.current[res.nextState.winner]} في لعبة Six (سيس)!`, 'warm');
+          } else if (res.captured) {
+            playCaptureSound();
+            triggerFxBanner('قتل قطعة! 💥');
+          } else if (res.reachedHome) {
+            playHomeReachSound();
+            triggerFxBanner('وصلت للبيت! 🏠');
+          } else if (prevT?.progress === -1) {
+            playTokenEnterSound();
+          } else {
+            playTokenMoveSound();
           }
           return res.nextState;
         });
@@ -1350,6 +1477,19 @@ export function GamesView() {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={handleToggleSfx}
+              className={`w-8 h-8 rounded-xl border flex items-center justify-center transition ${
+                sfxMuted
+                  ? 'bg-[#FAF7F9] dark:bg-[#0F1423] border-[#E8DCE3] dark:border-[#232D47] text-[#8E9BB5]'
+                  : 'bg-white dark:bg-[#181F33] border-[#E8DCE3] dark:border-[#232D47] text-[#2DAAE1]'
+              }`}
+              title={sfxMuted ? 'تشغيل مؤثرات اللعبة الصوتية' : 'كتم مؤثرات اللعبة الصوتية'}
+              aria-label={sfxMuted ? 'تشغيل صوت اللعبة' : 'كتم صوت اللعبة'}
+            >
+              {sfxMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
               onClick={() => setReactionsOpen((v) => !v)}
               className={`w-8 h-8 rounded-xl border flex items-center justify-center transition ${
                 reactionsOpen
@@ -1605,30 +1745,73 @@ export function GamesView() {
               })}
             </div>
 
-            {/* Winner Overlay */}
+            {/* Floating Action Burst Banner (Six! / Capture! / Home!) */}
+            {fxBanner && game.winner === null && (
+              <div
+                key={fxBanner.id}
+                dir="rtl"
+                className="pointer-events-none absolute top-3 left-1/2 z-20 animate-fx-banner"
+              >
+                <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-l from-[#A2185B] to-[#2DAAE1] text-white text-xs font-bold shadow-lg whitespace-nowrap">
+                  {fxBanner.text}
+                </span>
+              </div>
+            )}
+
+            {/* Winner Celebration Overlay with Animated Confetti */}
             {game.winner !== null && (
               <div
                 dir="rtl"
-                className="absolute inset-0 bg-[#0F1423]/80 backdrop-blur-xs rounded-2xl flex flex-col items-center justify-center p-5 text-center text-white z-30"
+                className="absolute inset-0 bg-[#0F1423]/86 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center p-5 text-center text-white z-30 overflow-hidden"
               >
-                <PlayerAvatar config={seatAvatars[game.winner]} size="lg" activeTurn />
-                <h3 className="text-lg font-bold mt-2.5 mb-1">مبروك {playerNames[game.winner]}! 🎉</h3>
-                <p className="text-xs text-white/80 mb-4">فوز رائع في لعبة Six (سيس)</p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => enterOrStartMatch(game.mode, game.variant, true)}
-                    className="min-h-[42px] px-5 rounded-xl bg-[#A2185B] hover:bg-[#87134B] text-white text-xs font-bold"
-                  >
-                    جولة جديدة 🎲
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScreen('lobby')}
-                    className="min-h-[42px] px-4 rounded-xl bg-white/15 text-white text-xs font-bold"
-                  >
-                    اللوبي
-                  </button>
+                {/* Falling Confetti Particles */}
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                  {CONFETTI_PIECES.map((piece, idx) => (
+                    <span
+                      key={idx}
+                      style={{
+                        left: piece.left,
+                        backgroundColor: piece.color,
+                        animationDelay: piece.delay,
+                      }}
+                      className={`absolute -top-3 ${piece.size} rounded-xs animate-confetti-fall`}
+                    />
+                  ))}
+                </div>
+
+                <div className="relative z-10 flex flex-col items-center animate-winner-pop">
+                  <div className="mb-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F59E0B]/20 border border-[#F59E0B]/50 text-[#FDE68A] text-[11px] font-bold">
+                    <Trophy className="w-3.5 h-3.5 text-[#FBBF24]" />
+                    <span>بطل الجولة!</span>
+                  </div>
+                  <div className="relative">
+                    <div className="absolute -inset-2 rounded-full bg-[#A2185B]/40 blur-md animate-pulse" />
+                    <div className="relative">
+                      <PlayerAvatar config={seatAvatars[game.winner]} size="lg" activeTurn />
+                    </div>
+                  </div>
+                  <h3 className="text-xl font-bold mt-3 mb-1">
+                    مبروك {playerNames[game.winner]}! 🎉🏆
+                  </h3>
+                  <p className="text-xs text-white/85 mb-4">
+                    فوز مستحق وممتع في لعبة Six (سيس) ✨
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => enterOrStartMatch(game.mode, game.variant, true)}
+                      className="min-h-[44px] px-5 rounded-xl bg-gradient-to-l from-[#A2185B] to-[#C42573] hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-[#A2185B]/40"
+                    >
+                      جولة جديدة 🎲
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScreen('lobby')}
+                      className="min-h-[44px] px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                    >
+                      اللوبي
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
