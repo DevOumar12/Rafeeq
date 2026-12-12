@@ -104,6 +104,7 @@ interface RafeekState {
   // Cheers & Sync
   sendCheer: (message: string) => Promise<void>;
   flushSyncQueue: () => Promise<void>;
+  refreshCloudData: () => Promise<void>;
 }
 
 const STORAGE_KEY = 'rafeek_local_state_v1';
@@ -250,6 +251,20 @@ function applyThemeToDocument(theme: ThemeMode) {
 }
 
 let realtimeCleanup: (() => void) | null = null;
+let activeCoupleChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+const recentNotifiedLogs = new Map<string, number>();
+
+function formatClockTimeAr(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('ar-SA', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
 
 export const useRafeekStore = create<RafeekState>((set, get) => {
   const persistSnapshot = async () => {
@@ -384,8 +399,74 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       realtimeCleanup = null;
     }
 
+    const applyIncomingLog = (incoming: DailyLog, habitTitleHint?: string) => {
+      set((state) => {
+        const exists = state.dailyLogs.some(
+          (l) =>
+            l.habitId === incoming.habitId &&
+            l.userId === incoming.userId &&
+            l.logDate === incoming.logDate
+        );
+        const nextLogs = exists
+          ? state.dailyLogs.map((l) =>
+              l.habitId === incoming.habitId &&
+              l.userId === incoming.userId &&
+              l.logDate === incoming.logDate
+                ? incoming
+                : l
+            )
+          : [...state.dailyLogs, incoming];
+        return { dailyLogs: nextLogs };
+      });
+      void persistSnapshot();
+
+      const { user, partner, habits } = get();
+      if (user && incoming.userId !== user.id && incoming.isCompleted) {
+        const dedupeKey = `${incoming.habitId}|${incoming.userId}|${incoming.logDate}|${incoming.completedAt.slice(0, 16)}`;
+        const lastAt = recentNotifiedLogs.get(dedupeKey) ?? 0;
+        if (Date.now() - lastAt < 8000) return;
+        recentNotifiedLogs.set(dedupeKey, Date.now());
+
+        const habit = habits.find((h) => h.id === incoming.habitId);
+        const partnerLabel = partner?.fullName ?? 'شريكك';
+        const timeStr = formatClockTimeAr(incoming.completedAt);
+        const titleText = habit?.title ?? habitTitleHint ?? 'عادة يومية';
+        const msg = `${partnerLabel} أتمّ "${titleText}"${timeStr ? ` الساعة ${timeStr}` : ''} 🌿`;
+        get().showToast(msg, 'warm');
+        showLocalNotification('إنجاز جديد في رفيق ✨', msg);
+      }
+    };
+
     const channel = client
-      .channel(`rafeek-couple-${coupleId}`)
+      .channel(`rafeek-couple-${coupleId}`, {
+        config: {
+          broadcast: { self: false },
+        },
+      })
+      .on('broadcast', { event: 'habit_log' }, ({ payload }) => {
+        const p = payload as {
+          habitId?: string;
+          userId?: string;
+          logDate?: string;
+          isCompleted?: boolean;
+          isRestDay?: boolean;
+          completedAt?: string;
+          habitTitle?: string;
+        } | null;
+        if (!p?.habitId || !p.userId || !p.logDate) return;
+        applyIncomingLog(
+          {
+            id: `log-${p.habitId}-${p.userId}-${p.logDate}`,
+            habitId: p.habitId,
+            userId: p.userId,
+            logDate: p.logDate,
+            isCompleted: Boolean(p.isCompleted),
+            isRestDay: Boolean(p.isRestDay),
+            completedAt: p.completedAt ?? new Date().toISOString(),
+          },
+          p.habitTitle
+        );
+      })
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'couples', filter: `id=eq.${coupleId}` },
@@ -417,7 +498,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
         (payload) => {
           const row = payload.new as Record<string, unknown> | null;
           if (!row || !row.habit_id) return;
-          const incoming: DailyLog = {
+          applyIncomingLog({
             id: String(row.id),
             habitId: String(row.habit_id),
             userId: String(row.user_id),
@@ -425,34 +506,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
             isCompleted: Boolean(row.is_completed),
             isRestDay: Boolean(row.is_rest_day),
             completedAt: String(row.completed_at ?? new Date().toISOString()),
-          };
-          set((state) => {
-            const exists = state.dailyLogs.some(
-              (l) =>
-                l.habitId === incoming.habitId &&
-                l.userId === incoming.userId &&
-                l.logDate === incoming.logDate
-            );
-            const nextLogs = exists
-              ? state.dailyLogs.map((l) =>
-                  l.habitId === incoming.habitId &&
-                  l.userId === incoming.userId &&
-                  l.logDate === incoming.logDate
-                    ? incoming
-                    : l
-                )
-              : [...state.dailyLogs, incoming];
-            return { dailyLogs: nextLogs };
           });
-
-          const { user, partner, habits } = get();
-          if (user && incoming.userId !== user.id && incoming.isCompleted) {
-            const habit = habits.find((h) => h.id === incoming.habitId);
-            const partnerLabel = partner?.fullName ?? 'شريكك';
-            const msg = `${partnerLabel} أتمّ "${habit?.title ?? 'هدفاً يومياً'}" للتو 🌿`;
-            get().showToast(msg, 'warm');
-            showLocalNotification('إنجاز جديد في رفيق ✨', msg);
-          }
         }
       )
       .on(
@@ -482,7 +536,11 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       )
       .subscribe();
 
+    activeCoupleChannel = channel;
     realtimeCleanup = () => {
+      if (activeCoupleChannel === channel) {
+        activeCoupleChannel = null;
+      }
       void client.removeChannel(channel);
     };
   };
@@ -1041,6 +1099,27 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       set({ dailyLogs: nextLogs, habits: nextHabits });
       await persistSnapshot();
 
+      const completedAtIso = new Date().toISOString();
+      const targetHabitObj = nextHabits.find((h) => h.id === habitId);
+
+      // 1. Instant WebSocket Broadcast (<50ms live delivery to partner's screen with exact timestamp!)
+      if (activeCoupleChannel && !isDemoMode) {
+        void activeCoupleChannel.send({
+          type: 'broadcast',
+          event: 'habit_log',
+          payload: {
+            habitId,
+            userId: user.id,
+            logDate,
+            isCompleted: nowCompleted && !asRestDay,
+            isRestDay: nowCompleted && asRestDay,
+            completedAt: completedAtIso,
+            habitTitle: targetHabitObj?.title,
+          },
+        });
+      }
+
+      // 2. Durable DB persistence in Supabase daily_logs
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(habitId);
       if (supabase && !isDemoMode && isUuid) {
         const payload = {
@@ -1049,18 +1128,20 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
           log_date: logDate,
           is_completed: nowCompleted && !asRestDay,
           is_rest_day: nowCompleted && asRestDay,
-          completed_at: new Date().toISOString(),
+          completed_at: completedAtIso,
         };
         if (isOnline) {
-          await supabase.from('daily_logs').upsert(payload, {
+          const { error: upsertErr } = await supabase.from('daily_logs').upsert(payload, {
             onConflict: 'habit_id,user_id,log_date',
           });
+          if (upsertErr) {
+            console.warn('[Rafeek] daily_logs upsert error:', upsertErr.message);
+          }
           if (nowCompleted && !asRestDay && logDate === today && get().partner) {
-            const targetHabit = nextHabits.find((h) => h.id === habitId);
             void triggerPartnerPush({
               receiverId: get().partner!.id,
               title: `إنجاز جديد من ${user.fullName} 🌿`,
-              body: `أتمّ "${targetHabit?.title ?? 'هدفاً يومياً'}" للتو!`,
+              body: `أتمّ "${targetHabitObj?.title ?? 'هدفاً يومياً'}" للتو!`,
             });
           }
         } else {
@@ -1406,6 +1487,13 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       if (remaining.length === 0) {
         get().showToast('تمت مزامنة بياناتك المسجلة دون إنترنت بنجاح ☁️', 'info');
       }
+    },
+
+    refreshCloudData: async () => {
+      const { user, couple, isDemoMode, isOnline } = get();
+      if (!supabase || isDemoMode || !isOnline || !user || !couple?.id) return;
+      await get().flushSyncQueue();
+      await syncCloudHabitsAndLogs(couple.id, user.id);
     },
   };
 });

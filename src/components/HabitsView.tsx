@@ -114,17 +114,31 @@ export function HabitsView() {
 
   // Fast lookup map: `${userId}|${habitId}|${logDate}` -> DailyLog
   const logLookup = useMemo(() => {
-    const map = new Map<string, { isCompleted: boolean; isRestDay: boolean }>();
+    const map = new Map<string, { isCompleted: boolean; isRestDay: boolean; completedAt: string }>();
     for (const l of dailyLogs) {
       if (l.isCompleted || l.isRestDay) {
         map.set(`${l.userId}|${l.habitId}|${l.logDate}`, {
           isCompleted: l.isCompleted,
           isRestDay: Boolean(l.isRestDay),
+          completedAt: l.completedAt,
         });
       }
     }
     return map;
   }, [dailyLogs]);
+
+  const formatTimeAr = (iso?: string) => {
+    if (!iso) return '';
+    try {
+      return new Intl.DateTimeFormat('ar-SA', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date(iso));
+    } catch {
+      return '';
+    }
+  };
 
   // Monthly summaries for selected month & previous month
   const myMonthly = useMemo(() => {
@@ -778,15 +792,22 @@ export function HabitsView() {
                         >
                           <Check className="w-4 h-4 stroke-[2.8]" />
                         </span>
-                        <span
-                          className={`text-xs font-bold truncate ${
-                            myDone
-                              ? 'text-[#94A3B8] line-through'
-                              : 'text-[#1C252C] dark:text-white'
-                          }`}
-                        >
-                          {habit.title}
-                        </span>
+                        <div className="min-w-0">
+                          <span
+                            className={`text-xs font-bold truncate block ${
+                              myDone
+                                ? 'text-[#94A3B8] line-through'
+                                : 'text-[#1C252C] dark:text-white'
+                            }`}
+                          >
+                            {habit.title}
+                          </span>
+                          {myDone && myEntry?.completedAt && (
+                            <span className="text-[10px] text-[#16A34A] dark:text-[#4ADE80] font-semibold">
+                              أنجزتها • {formatTimeAr(myEntry.completedAt)}
+                            </span>
+                          )}
+                        </div>
                       </button>
 
                       {partner && habit.ownerId === null && (
@@ -797,7 +818,9 @@ export function HabitsView() {
                               : 'bg-[#F4F6FA] dark:bg-[#101624] text-[#94A3B8]'
                           }`}
                         >
-                          {partnerDone ? `✓ ${partner.fullName.split(' ')[0]}` : 'لم ينجز'}
+                          {partnerDone
+                            ? `✓ ${partner.fullName.split(' ')[0]} • ${formatTimeAr(partnerEntry?.completedAt)}`
+                            : 'لم ينجز'}
                         </span>
                       )}
                     </div>

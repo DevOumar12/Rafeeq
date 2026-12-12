@@ -35,6 +35,7 @@ export function App() {
     setOnline,
     pendingSyncCount,
     flushSyncQueue,
+    refreshCloudData,
     toast,
     showToast,
   } = useRafeekStore();
@@ -61,16 +62,26 @@ export function App() {
       // ignore URL parsing errors
     }
 
-    const onOnline = () => setOnline(true);
+    const onOnline = () => {
+      setOnline(true);
+      void refreshCloudData();
+    };
     const onOffline = () => setOnline(false);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshCloudData();
+      }
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [initialize, setOnline, setActiveTab]);
+  }, [initialize, setOnline, setActiveTab, refreshCloudData]);
 
   if (!initialized) {
     return (
@@ -142,7 +153,8 @@ export function App() {
               type="button"
               onClick={() => {
                 void flushSyncQueue();
-                showToast('البيانات محدّثة ✨', 'info');
+                void refreshCloudData();
+                showToast('تم تحديث إنجازاتك وإنجازات شريكك ✨', 'info');
               }}
               className="min-w-[44px] min-h-[44px] rounded-xl bg-white dark:bg-[#1B2430] border border-[#E8DCE3] dark:border-[#263241] flex items-center justify-center text-[#5C6B73] dark:text-[#9BA8B4] relative"
               aria-label="تحديث ومزامنة"

@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   ChevronLeft,
+  Clock,
   Eye,
   EyeOff,
   Flame,
@@ -29,8 +30,21 @@ interface TodayViewProps {
   onOpenGames: () => void;
 }
 
-type WidgetKey = 'quick' | 'worship' | 'habits';
+type WidgetKey = 'quick' | 'partnerFeed' | 'worship' | 'habits';
 const HIDDEN_WIDGETS_KEY = 'rafeek_hidden_widgets_v1';
+
+function formatTimeAr(iso?: string): string {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('ar-SA', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
 
 function WidgetCard({
   title,
@@ -93,7 +107,7 @@ export function TodayView({
     } catch {
       // ignore
     }
-    return { quick: false, worship: false, habits: false };
+    return { quick: false, partnerFeed: false, worship: false, habits: false };
   });
 
   const toggleWidget = (key: WidgetKey) => {
@@ -116,14 +130,26 @@ export function TodayView({
     ? getUserDailyProgress(partner.id, habits, dailyLogs, today)
     : { completed: 0, total: 0, percentage: 0 };
 
-  const isDoneToday = (habitId: string) =>
-    dailyLogs.some(
+  const getTodayLog = (habitId: string, uid: string) =>
+    dailyLogs.find(
       (l) =>
         l.habitId === habitId &&
-        l.userId === user.id &&
+        l.userId === uid &&
         l.logDate === today &&
         (l.isCompleted || l.isRestDay)
     );
+
+  // Live list of habits completed by partner today (sorted newest first, with exact timestamp!)
+  const partnerCompletedToday = partner
+    ? dailyLogs
+        .filter((l) => l.userId === partner.id && l.logDate === today && l.isCompleted)
+        .map((log) => ({
+          log,
+          habit: habits.find((h) => h.id === log.habitId),
+        }))
+        .filter((item) => Boolean(item.habit))
+        .sort((a, b) => b.log.completedAt.localeCompare(a.log.completedAt))
+    : [];
 
   const worshipHabits = habits.filter((h) => h.category === 'worship');
   const otherHabits = habits.filter(
@@ -260,6 +286,59 @@ export function TodayView({
         </div>
       </WidgetCard>
 
+      {/* 2.5 Partner Live Completed Habits Today (with Exact Timestamp!) */}
+      {partner && (
+        <WidgetCard
+          title={`إنجازات ${partner.fullName.split(' ')[0]} اليوم`}
+          icon={<Clock className="w-5 h-5" />}
+          iconBgClass="bg-[#2DAAE1]/12 text-[#2DAAE1] dark:bg-[#2DAAE1]/20 dark:text-[#7AD2F6]"
+          collapsed={Boolean(hiddenWidgets.partnerFeed)}
+          onToggleCollapse={() => toggleWidget('partnerFeed')}
+        >
+          {partnerCompletedToday.length === 0 ? (
+            <div className="rounded-2xl bg-[#F6F8FB] dark:bg-[#101624] border border-dashed border-[#CBD5E1] dark:border-[#2A3550] px-4 py-3.5 flex items-center justify-between gap-2">
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                لم يسجّل {partner.fullName.split(' ')[0]} إنجازاً اليوم بعد — يظهر هنا فوراً مع التوقيت 🌿
+              </p>
+              <button
+                type="button"
+                onClick={onOpenCheerModal}
+                className="px-3 py-1.5 rounded-xl bg-[#A2185B]/10 text-[#A2185B] dark:text-[#F279B2] text-[11px] font-bold shrink-0"
+              >
+                تشجيع 💛
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#F1F5F9] dark:divide-[#232D47]">
+              {partnerCompletedToday.map(({ log, habit }) => (
+                <div
+                  key={log.id}
+                  className="py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-9 h-9 rounded-full bg-[#2DAAE1]/15 text-[#2DAAE1] flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 stroke-[2.8]" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-[#1C252C] dark:text-white truncate">
+                        {habit!.title}
+                      </p>
+                      <p className="text-[10px] text-[#64748B] dark:text-[#94A3B8]">
+                        أنجزها {partner.fullName.split(' ')[0]} اليوم
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#16A34A]/10 text-[#16A34A] dark:text-[#4ADE80] text-[11px] font-bold shrink-0">
+                    <Clock className="w-3 h-3" />
+                    <span>{formatTimeAr(log.completedAt)}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </WidgetCard>
+      )}
+
       {/* 3. Daily Worship List Widget (Clean Divider Style) */}
       <WidgetCard
         title="العبادات اليومية"
@@ -270,7 +349,9 @@ export function TodayView({
       >
         <div className="divide-y divide-[#F1F5F9] dark:divide-[#232D47]">
           {worshipHabits.map((habit) => {
-            const done = isDoneToday(habit.id);
+            const myLog = getTodayLog(habit.id, user.id);
+            const partnerLog = partner ? getTodayLog(habit.id, partner.id) : undefined;
+            const done = Boolean(myLog);
             const isAdhkar =
               habit.linkedAdhkar === 'morning' ||
               habit.linkedAdhkar === 'evening' ||
@@ -319,7 +400,14 @@ export function TodayView({
                     {isQuran
                       ? `صفحة ${quranWird.currentPage} • ${quranWird.pagesReadToday}/${quranWird.dailyGoalPages} اليوم`
                       : `سلسلة ${habit.currentStreak} يوم`}
+                    {myLog?.completedAt ? ` • ${formatTimeAr(myLog.completedAt)}` : ''}
                   </p>
+                  {partner && partnerLog?.isCompleted && (
+                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#1B7EA8] dark:text-[#7AD2F6] bg-[#2DAAE1]/12 px-2 py-0.5 rounded-full">
+                      <span>✓ {partner.fullName.split(' ')[0]}</span>
+                      <span>• {formatTimeAr(partnerLog.completedAt)}</span>
+                    </span>
+                  )}
                 </div>
 
                 {done ? (
@@ -366,7 +454,9 @@ export function TodayView({
         >
           <div className="divide-y divide-[#F1F5F9] dark:divide-[#232D47]">
             {otherHabits.map((habit) => {
-              const done = isDoneToday(habit.id);
+              const myLog = getTodayLog(habit.id, user.id);
+              const partnerLog = partner ? getTodayLog(habit.id, partner.id) : undefined;
+              const done = Boolean(myLog);
               const stage = calculateHabitStage(habit.currentStreak);
 
               return (
@@ -414,9 +504,15 @@ export function TodayView({
                         />
                       </div>
                       <span className="text-[10px] font-semibold text-[#94A3B8] shrink-0">
-                        {stage.stageLabel}
+                        {myLog?.completedAt ? formatTimeAr(myLog.completedAt) : stage.stageLabel}
                       </span>
                     </div>
+                    {partner && partnerLog?.isCompleted && (
+                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#1B7EA8] dark:text-[#7AD2F6] bg-[#2DAAE1]/12 px-2 py-0.5 rounded-full">
+                        <span>✓ {partner.fullName.split(' ')[0]}</span>
+                        <span>• {formatTimeAr(partnerLog.completedAt)}</span>
+                      </span>
+                    )}
                   </div>
 
                   <span
