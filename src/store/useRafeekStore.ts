@@ -75,6 +75,7 @@ interface RafeekState {
 
   // Habits & Logs
   toggleHabitToday: (habitId: string, asRestDay?: boolean) => Promise<void>;
+  toggleHabitForDate: (habitId: string, logDate: string, asRestDay?: boolean) => Promise<void>;
   addHabit: (input: {
     title: string;
     category: HabitCategory;
@@ -317,6 +318,64 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
     return { coupleInfo, partnerProfile };
   };
 
+  const syncCloudHabitsAndLogs = async (coupleId: string, userId: string): Promise<void> => {
+    if (!supabase || !coupleId) return;
+
+    const { data: hRows } = await supabase
+      .from('habits')
+      .select('id, couple_id, owner_id, title, category, target_days, current_streak, allow_rest_day, created_at, updated_at')
+      .eq('couple_id', coupleId)
+      .eq('is_archived', false)
+      .order('created_at', { ascending: true });
+
+    if (!hRows) return;
+
+    const habitIds = hRows.map((r) => String(r.id));
+    let fetchedLogs: DailyLog[] = [];
+
+    if (habitIds.length > 0) {
+      const { data: lRows } = await supabase
+        .from('daily_logs')
+        .select('id, habit_id, user_id, log_date, is_completed, is_rest_day, completed_at')
+        .in('habit_id', habitIds)
+        .order('log_date', { ascending: false })
+        .limit(5000);
+
+      if (lRows) {
+        fetchedLogs = lRows.map((row) => ({
+          id: String(row.id),
+          habitId: String(row.habit_id),
+          userId: String(row.user_id),
+          logDate: String(row.log_date),
+          isCompleted: Boolean(row.is_completed),
+          isRestDay: Boolean(row.is_rest_day),
+          completedAt: String(row.completed_at ?? new Date().toISOString()),
+        }));
+      }
+    }
+
+    const today = getEffectiveDate();
+    const mappedHabits: Habit[] = hRows.map((r) => {
+      const id = String(r.id);
+      const streak = calculateStreakFromLogs(id, userId, fetchedLogs, today);
+      return {
+        id,
+        coupleId: String(r.couple_id),
+        ownerId: r.owner_id ? String(r.owner_id) : null,
+        title: String(r.title),
+        category: r.category as HabitCategory,
+        targetDays: Number(r.target_days ?? 21),
+        currentStreak: streak,
+        allowRestDay: Boolean(r.allow_rest_day),
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+      };
+    });
+
+    set({ habits: mappedHabits, dailyLogs: fetchedLogs });
+    await persistSnapshot();
+  };
+
   const subscribeSupabaseRealtime = (coupleId: string) => {
     const client = supabase;
     if (!client) return;
@@ -341,6 +400,15 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
             set({ couple: coupleInfo, partner: partnerProfile });
             await persistSnapshot();
           }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'habits', filter: `couple_id=eq.${coupleId}` },
+        () => {
+          const currentUser = get().user;
+          if (!currentUser) return;
+          void syncCloudHabitsAndLogs(coupleId, currentUser.id);
         }
       )
       .on(
@@ -526,6 +594,9 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
             if (coupleInfo?.id && coupleInfo.id !== cachedCouple?.id) {
               subscribeSupabaseRealtime(coupleInfo.id);
             }
+            if (coupleInfo?.id) {
+              await syncCloudHabitsAndLogs(coupleInfo.id, authUser.id);
+            }
             await persistSnapshot();
           })();
         }
@@ -592,6 +663,9 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
             quranWird,
             pendingSyncCount: queue.length,
           });
+          if (coupleInfo?.id) {
+            await syncCloudHabitsAndLogs(coupleInfo.id, authUser.id);
+          }
           await persistSnapshot();
           return;
         }
@@ -734,6 +808,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
 
       if (coupleInfo?.id) {
         subscribeSupabaseRealtime(coupleInfo.id);
+        await syncCloudHabitsAndLogs(coupleInfo.id, data.user.id);
       }
       await persistSnapshot();
       return null;
@@ -914,12 +989,16 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
     },
 
     toggleHabitToday: async (habitId, asRestDay = false) => {
+      await get().toggleHabitForDate(habitId, getEffectiveDate(), asRestDay);
+    },
+
+    toggleHabitForDate: async (habitId, logDate, asRestDay = false) => {
       const { user, dailyLogs, habits, isOnline, isDemoMode } = get();
       if (!user) return;
       const today = getEffectiveDate();
 
       const existing = dailyLogs.find(
-        (l) => l.habitId === habitId && l.userId === user.id && l.logDate === today
+        (l) => l.habitId === habitId && l.userId === user.id && l.logDate === logDate
       );
 
       let nextLogs: DailyLog[];
@@ -931,10 +1010,10 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       } else {
         nowCompleted = true;
         const newLog: DailyLog = {
-          id: `log-${habitId}-${user.id}-${today}`,
+          id: `log-${habitId}-${user.id}-${logDate}`,
           habitId,
           userId: user.id,
-          logDate: today,
+          logDate,
           isCompleted: !asRestDay,
           isRestDay: asRestDay,
           completedAt: new Date().toISOString(),
@@ -951,7 +1030,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       if (nowCompleted) {
         triggerHaptic([15, 30, 15]);
         const targetHabit = nextHabits.find((h) => h.id === habitId);
-        if (targetHabit) {
+        if (targetHabit && logDate === today) {
           const msg = asRestDay
             ? `تم تسجيل يوم راحة مرن لـ "${targetHabit.title}" دون فقدان السلسلة.`
             : `أحسنت! أتممت "${targetHabit.title}" 🔥 (${targetHabit.currentStreak} يوم)`;
@@ -962,11 +1041,12 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       set({ dailyLogs: nextLogs, habits: nextHabits });
       await persistSnapshot();
 
-      if (supabase && !isDemoMode) {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(habitId);
+      if (supabase && !isDemoMode && isUuid) {
         const payload = {
           habit_id: habitId,
           user_id: user.id,
-          log_date: today,
+          log_date: logDate,
           is_completed: nowCompleted && !asRestDay,
           is_rest_day: nowCompleted && asRestDay,
           completed_at: new Date().toISOString(),
@@ -975,7 +1055,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
           await supabase.from('daily_logs').upsert(payload, {
             onConflict: 'habit_id,user_id,log_date',
           });
-          if (nowCompleted && !asRestDay && get().partner) {
+          if (nowCompleted && !asRestDay && logDate === today && get().partner) {
             const targetHabit = nextHabits.find((h) => h.id === habitId);
             void triggerPartnerPush({
               receiverId: get().partner!.id,
@@ -985,7 +1065,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
           }
         } else {
           await offlineDb.enqueueSync({
-            id: `sync-log-${habitId}-${today}`,
+            id: `sync-log-${habitId}-${logDate}`,
             type: 'upsert_log',
             payload,
             timestamp: Date.now(),
@@ -1003,8 +1083,12 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
       if (!user || !couple) return 'الرجاء إتمام الربط أولاً.';
 
       const now = new Date().toISOString();
+      const generatedId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `h-${Date.now()}`;
       const newHabit: Habit = {
-        id: `h-${Date.now()}`,
+        id: generatedId,
         coupleId: couple.id,
         ownerId: isShared ? null : user.id,
         title: title.trim(),
@@ -1022,6 +1106,7 @@ export const useRafeekStore = create<RafeekState>((set, get) => {
 
       if (supabase && !isDemoMode) {
         const payload = {
+          id: newHabit.id,
           couple_id: couple.id,
           owner_id: newHabit.ownerId,
           title: newHabit.title,

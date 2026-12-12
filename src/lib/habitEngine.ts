@@ -146,3 +146,179 @@ export function getUserDailyProgress(
   const percentage = Math.round((completed / total) * 100);
   return { completed, total, percentage };
 }
+
+export const ARABIC_MONTHS = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+export function formatMonthLabel(year: number, monthIndex: number): string {
+  return `${ARABIC_MONTHS[monthIndex] ?? ''} ${year}`;
+}
+
+export function getMonthDates(year: number, monthIndex: number): string[] {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const m = String(monthIndex + 1).padStart(2, '0');
+  const dates: string[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    dates.push(`${year}-${m}-${String(d).padStart(2, '0')}`);
+  }
+  return dates;
+}
+
+export interface DailyPointStat {
+  day: number;
+  date: string;
+  completed: number;
+  total: number;
+  percentage: number;
+}
+
+export interface MonthlyProgressSummary {
+  year: number;
+  monthIndex: number;
+  label: string;
+  shortLabel: string;
+  avgPercentage: number;
+  totalCompleted: number;
+  totalPossible: number;
+  activeDays: number;
+  elapsedDays: number;
+  bestDay: DailyPointStat | null;
+  dailyPoints: DailyPointStat[];
+}
+
+export function getMonthlyProgressSummary(
+  userId: string,
+  habits: Habit[],
+  logs: DailyLog[],
+  year: number,
+  monthIndex: number,
+  todayStr: string = getEffectiveDate()
+): MonthlyProgressSummary {
+  const userHabits = habits.filter((h) => h.ownerId === null || h.ownerId === userId);
+  const userHabitIds = new Set(userHabits.map((h) => h.id));
+  const totalPerDay = userHabits.length;
+
+  const dates = getMonthDates(year, monthIndex);
+  const byDate = new Map<string, Set<string>>();
+  for (const l of logs) {
+    if (l.userId !== userId || (!l.isCompleted && !l.isRestDay)) continue;
+    if (!userHabitIds.has(l.habitId)) continue;
+    const set = byDate.get(l.logDate) ?? new Set<string>();
+    set.add(l.habitId);
+    byDate.set(l.logDate, set);
+  }
+
+  const dailyPoints: DailyPointStat[] = dates.map((date, idx) => {
+    const completed = byDate.get(date)?.size ?? 0;
+    const percentage = totalPerDay > 0 ? Math.round((completed / totalPerDay) * 100) : 0;
+    return { day: idx + 1, date, completed, total: totalPerDay, percentage };
+  });
+
+  // Elapsed days up to today (if viewing current month) or all days (if past month) or 0 (future month)
+  const elapsedPoints = dailyPoints.filter((p) => p.date <= todayStr);
+  const activeDays = dailyPoints.filter((p) => p.completed > 0).length;
+  const totalCompleted = dailyPoints.reduce((sum, p) => sum + p.completed, 0);
+  const totalPossible = elapsedPoints.length * totalPerDay;
+
+  // Monthly average: average over elapsed days (if any) so current month reflects real consistency
+  const avgPercentage =
+    totalPossible > 0
+      ? Math.round((totalCompleted / totalPossible) * 100)
+      : activeDays > 0 && totalPerDay > 0
+        ? Math.round((totalCompleted / (activeDays * totalPerDay)) * 100)
+        : 0;
+
+  let bestDay: DailyPointStat | null = null;
+  for (const p of dailyPoints) {
+    if (p.completed > 0 && (!bestDay || p.percentage > bestDay.percentage)) {
+      bestDay = p;
+    }
+  }
+
+  return {
+    year,
+    monthIndex,
+    label: formatMonthLabel(year, monthIndex),
+    shortLabel: ARABIC_MONTHS[monthIndex] ?? '',
+    avgPercentage,
+    totalCompleted,
+    totalPossible,
+    activeDays,
+    elapsedDays: elapsedPoints.length,
+    bestDay,
+    dailyPoints,
+  };
+}
+
+export interface MultiMonthComparisonItem {
+  year: number;
+  monthIndex: number;
+  label: string;
+  shortLabel: string;
+  myAvg: number;
+  partnerAvg: number;
+  myDelta: number | null;
+  partnerDelta: number | null;
+  myCompleted: number;
+  partnerCompleted: number;
+  myActiveDays: number;
+  partnerActiveDays: number;
+}
+
+export function getMultiMonthComparison(
+  userId: string,
+  partnerId: string | null,
+  habits: Habit[],
+  logs: DailyLog[],
+  anchorYear: number,
+  anchorMonthIndex: number,
+  count = 6,
+  todayStr: string = getEffectiveDate()
+): MultiMonthComparisonItem[] {
+  const months: { year: number; monthIndex: number }[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const d = new Date(anchorYear, anchorMonthIndex - i, 1);
+    months.push({ year: d.getFullYear(), monthIndex: d.getMonth() });
+  }
+
+  const raw = months.map(({ year, monthIndex }) => {
+    const my = getMonthlyProgressSummary(userId, habits, logs, year, monthIndex, todayStr);
+    const partner = partnerId
+      ? getMonthlyProgressSummary(partnerId, habits, logs, year, monthIndex, todayStr)
+      : null;
+    return { my, partner };
+  });
+
+  return raw.map((item, idx) => {
+    const prev = idx > 0 ? raw[idx - 1] : null;
+    return {
+      year: item.my.year,
+      monthIndex: item.my.monthIndex,
+      label: item.my.label,
+      shortLabel: item.my.shortLabel,
+      myAvg: item.my.avgPercentage,
+      partnerAvg: item.partner?.avgPercentage ?? 0,
+      myDelta: prev ? item.my.avgPercentage - prev.my.avgPercentage : null,
+      partnerDelta:
+        prev && item.partner && prev.partner
+          ? item.partner.avgPercentage - prev.partner.avgPercentage
+          : null,
+      myCompleted: item.my.totalCompleted,
+      partnerCompleted: item.partner?.totalCompleted ?? 0,
+      myActiveDays: item.my.activeDays,
+      partnerActiveDays: item.partner?.activeDays ?? 0,
+    };
+  });
+}
